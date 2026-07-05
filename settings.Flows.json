@@ -1,0 +1,9 @@
+{
+  "cluster": "greenfield.cognitedata.com",
+  "scopes": "https://greenfield.cognitedata.com/.default",
+  "cdf_project": "bennett-cdf",
+  "base_url": "https://greenfield.cognitedata.com",
+  "tenant_id": "8b08fbcb-274a-4a76-be0a-0181315139b5",
+  "client_name": "michael.bennett@cognitedata.com",
+  "token_url": "https://login.microsoftonline.com/8b08fbcb-274a-4a76-be0a-0181315139b5/oauth2/v2.0/token"
+}

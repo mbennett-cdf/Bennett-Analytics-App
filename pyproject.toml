@@ -1,0 +1,10 @@
+[project]
+name = "flows"
+version = "0.1.0"
+requires-python = ">=3.11"
+
+[tool.pyrefly]
+project-includes = ["**/*.py"]
+
+[tool.pyright]
+include = ["."]
