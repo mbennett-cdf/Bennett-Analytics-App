@@ -1,0 +1,95 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, it, expect, vi } from 'vitest';
+
+import type { CdmTimeSeries, DataPoint, NodeRef } from '../services/types';
+
+import { TimeSeriesPanel } from './TimeSeriesPanel';
+
+const TS1: CdmTimeSeries = {
+  space: 's',
+  externalId: 'TEMP-01',
+  name: 'Temperature',
+  description: null,
+  unit: '°C',
+  type: 'numeric',
+};
+
+const TS2: CdmTimeSeries = {
+  space: 's',
+  externalId: 'PRESS-01',
+  name: 'Pressure',
+  description: null,
+  unit: 'bar',
+  type: 'numeric',
+};
+
+const ACTIVE_REF: NodeRef = { space: 's', externalId: 'TEMP-01' };
+const DATAPOINTS: DataPoint[] = [
+  { timestamp: new Date('2024-01-01T00:00:00Z').getTime(), value: 50 },
+  { timestamp: new Date('2024-01-01T01:00:00Z').getTime(), value: 55 },
+];
+
+function renderPanel(props: Partial<Parameters<typeof TimeSeriesPanel>[0]> = {}) {
+  const defaults: Parameters<typeof TimeSeriesPanel>[0] = {
+    timeSeries: [TS1, TS2],
+    isLoadingList: false,
+    listError: null,
+    activeRef: null,
+    onSelect: vi.fn(),
+    datapoints: [],
+    isLoadingDatapoints: false,
+    datapointsError: null,
+  };
+  return render(<TimeSeriesPanel {...defaults} {...props} />);
+}
+
+describe('TimeSeriesPanel', () => {
+  it('renders time series rows in a table', () => {
+    renderPanel();
+    expect(screen.getByText('Temperature')).toBeInTheDocument();
+    expect(screen.getByText('Pressure')).toBeInTheDocument();
+  });
+
+  it('renders unit and type columns', () => {
+    renderPanel();
+    expect(screen.getByText('°C')).toBeInTheDocument();
+    expect(screen.getByText('bar')).toBeInTheDocument();
+    expect(screen.getAllByText('Numeric')).toHaveLength(2);
+  });
+
+  it('calls onSelect when a row is clicked', async () => {
+    const onSelect = vi.fn();
+    renderPanel({ onSelect });
+    await userEvent.click(screen.getByText('Temperature'));
+    expect(onSelect).toHaveBeenCalledWith({ space: 's', externalId: 'TEMP-01' });
+  });
+
+  it('deselects active row when clicked again', async () => {
+    const onSelect = vi.fn();
+    renderPanel({ activeRef: ACTIVE_REF, onSelect });
+    await userEvent.click(screen.getByText('Temperature'));
+    expect(onSelect).toHaveBeenCalledWith(null);
+  });
+
+  it('renders chart container when active ref is set and datapoints provided', () => {
+    renderPanel({ activeRef: ACTIVE_REF, datapoints: DATAPOINTS });
+    // TimeSeriesChart renders a div with aria-label="Time series chart"
+    expect(screen.getByLabelText('Time series chart')).toBeInTheDocument();
+  });
+
+  it('renders shimmer skeleton while loading', () => {
+    const { container } = renderPanel({ isLoadingList: true, timeSeries: [] });
+    expect(container.firstChild).toBeInTheDocument();
+  });
+
+  it('shows error message on list error', () => {
+    renderPanel({ listError: 'Failed to load', timeSeries: [] });
+    expect(screen.getByText('Failed to load')).toBeInTheDocument();
+  });
+
+  it('shows empty state when no time series', () => {
+    renderPanel({ timeSeries: [] });
+    expect(screen.getByText(/no time series/i)).toBeInTheDocument();
+  });
+});

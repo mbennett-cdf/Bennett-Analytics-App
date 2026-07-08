@@ -1,0 +1,133 @@
+import { Badge, Shimmer } from '@cognite/aura/components';
+
+import type { CdmTimeSeries, DataPoint, NodeRef } from '../services/types';
+
+import { TimeSeriesChart } from './TimeSeriesChart';
+
+interface TimeSeriesPanelProps {
+  timeSeries: CdmTimeSeries[];
+  isLoadingList: boolean;
+  listError: string | null;
+  activeRef: NodeRef | null;
+  onSelect: (ref: NodeRef | null) => void;
+  datapoints: DataPoint[];
+  isLoadingDatapoints: boolean;
+  datapointsError: string | null;
+}
+
+const TYPE_LABEL: Record<string, string> = {
+  numeric: 'Numeric',
+  string: 'String',
+  state: 'State',
+};
+
+function TableSkeleton() {
+  return (
+    <div className="divide-y divide-border">
+      {[1, 2, 3].map((i) => (
+        <div key={i} className="flex items-center gap-4 px-4 py-3">
+          <Shimmer className="h-4 w-2/5" />
+          <Shimmer className="h-4 w-1/6" />
+          <Shimmer className="h-4 w-1/6" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function TimeSeriesPanel({
+  timeSeries,
+  isLoadingList,
+  listError,
+  activeRef,
+  onSelect,
+  datapoints,
+  isLoadingDatapoints,
+  datapointsError,
+}: TimeSeriesPanelProps) {
+  const activeSeries = activeRef
+    ? timeSeries.find((ts) => ts.space === activeRef.space && ts.externalId === activeRef.externalId) ?? null
+    : null;
+
+  if (isLoadingList) return <TableSkeleton />;
+
+  if (listError) {
+    return <p className="px-4 py-3 text-sm text-destructive-foreground">{listError}</p>;
+  }
+
+  if (timeSeries.length === 0) {
+    return (
+      <p className="px-4 py-6 text-center text-sm text-muted-foreground">
+        No time series linked to this asset
+      </p>
+    );
+  }
+
+  return (
+    <div aria-label="Time series" className="flex flex-col">
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm" aria-label="Time series list">
+          <thead>
+            <tr className="border-b border-border">
+              <th className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground">Name</th>
+              <th className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground">Unit</th>
+              <th className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground">Type</th>
+            </tr>
+          </thead>
+          <tbody>
+            {timeSeries.map((ts) => {
+              const isActive =
+                activeRef?.space === ts.space && activeRef?.externalId === ts.externalId;
+              return (
+                <tr
+                  key={`${ts.space}/${ts.externalId}`}
+                  className={`cursor-pointer border-b border-border transition-colors last:border-0 ${
+                    isActive
+                      ? 'bg-active-muted-background text-active-foreground'
+                      : 'hover:bg-accent-background'
+                  }`}
+                  aria-pressed={isActive}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onSelect(isActive ? null : { space: ts.space, externalId: ts.externalId })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelect(isActive ? null : { space: ts.space, externalId: ts.externalId });
+                    }
+                  }}
+                >
+                  <td className="px-4 py-2.5 font-medium">{ts.name}</td>
+                  <td className="px-4 py-2.5 text-muted-foreground">{ts.unit ?? '—'}</td>
+                  <td className="px-4 py-2.5">
+                    {ts.type ? (
+                      <Badge variant="mountain" background>
+                        {TYPE_LABEL[ts.type] ?? ts.type}
+                      </Badge>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {activeRef && (
+        <div className="border-t border-border pt-4">
+          {isLoadingDatapoints ? (
+            <div className="space-y-2 px-4">
+              <Shimmer className="h-[220px] w-full" />
+            </div>
+          ) : datapointsError ? (
+            <p className="px-4 py-3 text-sm text-destructive-foreground">{datapointsError}</p>
+          ) : (
+            <TimeSeriesChart datapoints={datapoints} unit={activeSeries?.unit ?? null} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

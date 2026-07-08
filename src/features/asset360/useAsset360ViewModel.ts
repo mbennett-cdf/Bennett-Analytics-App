@@ -1,0 +1,168 @@
+import type { CogniteClient } from '@cognite/sdk';
+import { useQuery } from '@tanstack/react-query';
+import { createContext, useCallback, useContext } from 'react';
+
+import { CdmApiService } from './services/CdmApiService';
+import type { CdmService } from './services/CdmService';
+import type { CdmAsset, CdmFile, CdmTimeSeries, CdmActivity, DataPoint, NodeRef } from './services/types';
+import { useAsset360State } from './state/Asset360StateProvider';
+
+export interface Asset360ViewModel {
+  query: string;
+  setQuery: (q: string) => void;
+  selectAssetFromSearch: (asset: { space: string; externalId: string }) => void;
+
+  searchResults: CdmAsset[];
+  isSearching: boolean;
+  searchError: string | null;
+
+  selectedAsset: NodeRef | null;
+  selectAsset: (ref: NodeRef | null) => void;
+  asset: CdmAsset | null;
+  isLoadingAsset: boolean;
+  assetError: string | null;
+
+  timeSeries: CdmTimeSeries[];
+  isLoadingTimeSeries: boolean;
+  timeSeriesError: string | null;
+
+  activeTimeSeries: NodeRef | null;
+  selectTimeSeries: (ref: NodeRef | null) => void;
+  datapoints: DataPoint[];
+  isLoadingDatapoints: boolean;
+  datapointsError: string | null;
+
+  activities: CdmActivity[];
+  isLoadingActivities: boolean;
+  activitiesError: string | null;
+
+  files: CdmFile[];
+  isLoadingFiles: boolean;
+  filesError: string | null;
+  selectedFile: NodeRef | null;
+  selectFile: (ref: NodeRef | null) => void;
+}
+
+type ViewModelDeps = { useCdmService: () => CdmService };
+
+const defaultDeps: ViewModelDeps = {
+  useCdmService: () => {
+    throw new Error('useCdmService not configured — wrap with Asset360ViewModelContext.Provider');
+  },
+};
+
+export const Asset360ViewModelContext = createContext<ViewModelDeps>(defaultDeps);
+
+const DATAPOINTS_WINDOW = '7d-ago';
+
+export function useAsset360ViewModel(): Asset360ViewModel {
+  const { useCdmService } = useContext(Asset360ViewModelContext);
+  const service = useCdmService();
+  const { state, setState } = useAsset360State();
+  const { query, selectedAsset, activeTimeSeries, selectedFile } = state;
+
+  const setQuery = useCallback(
+    (q: string) => setState({ ...state, query: q, selectedAsset: null, activeTimeSeries: null, selectedFile: null }),
+    [state, setState]
+  );
+
+  // Single atomic update: select an asset and clear the search query together.
+  const selectAssetFromSearch = useCallback(
+    (ref: NodeRef) => setState({ query: '', selectedAsset: ref, activeTimeSeries: null, selectedFile: null }),
+    [setState]
+  );
+
+  const selectAsset = useCallback(
+    (ref: NodeRef | null) => setState({ ...state, selectedAsset: ref, activeTimeSeries: null, selectedFile: null }),
+    [state, setState]
+  );
+
+  const selectTimeSeries = useCallback(
+    (ref: NodeRef | null) => setState({ ...state, activeTimeSeries: ref }),
+    [state, setState]
+  );
+
+  const selectFile = useCallback(
+    (ref: NodeRef | null) => setState({ ...state, selectedFile: ref }),
+    [state, setState]
+  );
+
+  const searchKey = query.trim().length > 0 ? query.trim() : null;
+
+  const searchQuery = useQuery({
+    queryKey: ['cdm', 'search', searchKey],
+    queryFn: () => service.searchAssets(searchKey!),
+    enabled: searchKey !== null,
+  });
+
+  const assetQuery = useQuery({
+    queryKey: ['cdm', 'asset', selectedAsset?.space, selectedAsset?.externalId],
+    queryFn: () => service.getAsset(selectedAsset!),
+    enabled: selectedAsset !== null,
+  });
+
+  const tsQuery = useQuery({
+    queryKey: ['cdm', 'timeSeries', selectedAsset?.space, selectedAsset?.externalId],
+    queryFn: () => service.listTimeSeriesForAsset(selectedAsset!),
+    enabled: selectedAsset !== null,
+  });
+
+  const dpQuery = useQuery({
+    queryKey: ['cdm', 'datapoints', activeTimeSeries?.space, activeTimeSeries?.externalId],
+    queryFn: () => service.getDatapoints(activeTimeSeries!, DATAPOINTS_WINDOW, 'now'),
+    enabled: activeTimeSeries !== null,
+  });
+
+  const actQuery = useQuery({
+    queryKey: ['cdm', 'activities', selectedAsset?.space, selectedAsset?.externalId],
+    queryFn: () => service.listActivitiesForAsset(selectedAsset!),
+    enabled: selectedAsset !== null,
+  });
+
+  const fileQuery = useQuery({
+    queryKey: ['cdm', 'files', selectedAsset?.space, selectedAsset?.externalId],
+    queryFn: () => service.listFilesForAsset(selectedAsset!),
+    enabled: selectedAsset !== null,
+  });
+
+  return {
+    query,
+    setQuery,
+    selectAssetFromSearch,
+
+    searchResults: searchQuery.data ?? [],
+    isSearching: searchQuery.isFetching,
+    searchError: searchQuery.error ? String(searchQuery.error) : null,
+
+    selectedAsset,
+    selectAsset,
+    asset: assetQuery.data ?? null,
+    isLoadingAsset: assetQuery.isFetching,
+    assetError: assetQuery.error ? String(assetQuery.error) : null,
+
+    timeSeries: tsQuery.data ?? [],
+    isLoadingTimeSeries: tsQuery.isFetching,
+    timeSeriesError: tsQuery.error ? String(tsQuery.error) : null,
+
+    activeTimeSeries,
+    selectTimeSeries,
+    datapoints: dpQuery.data ?? [],
+    isLoadingDatapoints: dpQuery.isFetching,
+    datapointsError: dpQuery.error ? String(dpQuery.error) : null,
+
+    activities: actQuery.data ?? [],
+    isLoadingActivities: actQuery.isFetching,
+    activitiesError: actQuery.error ? String(actQuery.error) : null,
+
+    files: fileQuery.data ?? [],
+    isLoadingFiles: fileQuery.isFetching,
+    filesError: fileQuery.error ? String(fileQuery.error) : null,
+    selectedFile,
+    selectFile,
+  };
+}
+
+export function makeDefaultViewModelDeps(client: CogniteClient): ViewModelDeps {
+  const service = new CdmApiService(client);
+  return { useCdmService: () => service };
+}
