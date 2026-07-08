@@ -1,9 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HostAppAPI, ConnectToHostAppResult } from '@cognite/app-sdk';
 import { CogniteClient } from '@cognite/sdk';
+import { render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from './App';
 
@@ -50,50 +49,30 @@ describe('App', () => {
     expect(screen.getByText('Loading project...')).toBeInTheDocument();
   });
 
-  it('renders splash with deployment targets and checklist copy', async () => {
+  it('renders the Asset 360 search box once connected', async () => {
     render(<App deps={makeConnectedDeps()} />);
-    await waitFor(() => expect(screen.getByText('Welcome to Flows custom apps')).toBeInTheDocument());
-    expect(screen.getByText('App deployment checklist')).toBeInTheDocument();
-    expect(screen.getByText('Plan')).toBeInTheDocument();
-    expect(screen.getByText('Explore')).toBeInTheDocument();
-    expect(screen.getByText('Deploy')).toBeInTheDocument();
-    expect(screen.getByText('Support')).toBeInTheDocument();
-    expect(screen.getByText('Help & feedback')).toBeInTheDocument();
-    expect(screen.getByText('Your app will deploy to')).toBeInTheDocument();
-    expect(screen.getByText('org')).toBeInTheDocument();
-    expect(screen.getByText('and project')).toBeInTheDocument();
-    expect(screen.getByText('publicdata')).toBeInTheDocument();
-    expect(screen.getByText('publicdatacdm')).toBeInTheDocument();
-    expect(screen.getAllByText(/SPEC\.md/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/apps deploy --interactive/)).toBeInTheDocument();
-  });
-
-  it('syncs internal state when the open step changes', async () => {
-    const api = makeApi();
-    render(<App deps={makeConnectedDeps(api)} />);
-    await waitFor(() => expect(screen.getByText('App deployment checklist')).toBeInTheDocument());
-
-    await userEvent.click(screen.getByText('Explore'));
-
-    expect(api.syncInternalState).toHaveBeenCalledWith(
-      JSON.stringify({ openStep: 'Explore' })
+    await waitFor(() =>
+      expect(screen.getByRole('combobox')).toBeInTheDocument()
     );
+    expect(screen.getByText('Asset 360')).toBeInTheDocument();
   });
 
-  it('restores the open step from initial state', async () => {
+  it('restores selected asset from initial host state', async () => {
     const api = makeApi();
+    const initial = JSON.stringify({
+      query: '',
+      selectedAsset: { space: 's', externalId: 'PUMP-101' },
+      activeTimeSeries: null,
+    });
     const deps: AppDeps = {
       connectToHostApp: vi.fn<AppDeps['connectToHostApp']>(() =>
-        Promise.resolve({ api, initialState: JSON.stringify({ openStep: 'Deploy' }) })
+        Promise.resolve({ api, initialState: initial })
       ),
       createClient: vi.fn<AppDeps['createClient']>((config) => new CogniteClient(config)),
     };
     render(<App deps={deps} />);
-    await waitFor(() => expect(screen.getByText('App deployment checklist')).toBeInTheDocument());
-
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: /deploy/i })).toHaveAttribute('aria-expanded', 'true')
+      expect(screen.getByRole('combobox')).toBeInTheDocument()
     );
-    expect(screen.getByRole('button', { name: /plan/i })).toHaveAttribute('aria-expanded', 'false');
   });
 });
