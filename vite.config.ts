@@ -25,4 +25,7 @@ export default defineConfig({
   worker: {
     format: 'es',
   },
+  optimizeDeps: {
+    exclude: ['pdfjs-dist'],
+  },
 });
