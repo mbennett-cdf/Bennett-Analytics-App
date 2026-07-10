@@ -26,9 +26,9 @@ function TableSkeleton() {
     <div className="divide-y divide-border">
       {[1, 2, 3].map((i) => (
         <div key={i} className="flex items-center gap-4 px-4 py-3">
-          <Shimmer className="h-4 w-2/5" />
-          <Shimmer className="h-4 w-1/6" />
-          <Shimmer className="h-4 w-1/6" />
+          <Shimmer className="h-4 w-2/5">Loading</Shimmer>
+          <Shimmer className="h-4 w-1/6">Loading</Shimmer>
+          <Shimmer className="h-4 w-1/6">Loading</Shimmer>
         </div>
       ))}
     </div>
@@ -119,7 +119,7 @@ export function TimeSeriesPanel({
         <div className="border-t border-border pt-4">
           {isLoadingDatapoints ? (
             <div className="space-y-2 px-4">
-              <Shimmer className="h-[220px] w-full" />
+              <Shimmer className="h-[220px] w-full">Loading</Shimmer>
             </div>
           ) : datapointsError ? (
             <p className="px-4 py-3 text-sm text-destructive-foreground">{datapointsError}</p>

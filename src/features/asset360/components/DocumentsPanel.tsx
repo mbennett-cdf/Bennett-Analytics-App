@@ -29,11 +29,11 @@ function TableSkeleton() {
     <div className="divide-y divide-border">
       {[1, 2, 3, 4].map((i) => (
         <div key={i} className="flex items-center gap-4 px-4 py-3">
-          <Shimmer className="h-4 w-2/5" />
-          <Shimmer className="h-4 w-1/6" />
-          <Shimmer className="h-5 w-12" />
-          <Shimmer className="h-4 w-1/6" />
-          <Shimmer className="h-7 w-7" />
+          <Shimmer className="h-4 w-2/5">Loading</Shimmer>
+          <Shimmer className="h-4 w-1/6">Loading</Shimmer>
+          <Shimmer className="h-5 w-12">Loading</Shimmer>
+          <Shimmer className="h-4 w-1/6">Loading</Shimmer>
+          <Shimmer className="h-7 w-7">Loading</Shimmer>
         </div>
       ))}
     </div>
@@ -81,13 +81,13 @@ export function DocumentsPanel({ files, isLoading, error, onPreview }: Documents
               </td>
               <td className="px-4 py-3 text-muted-foreground">
                 {file.category ? (
-                  <Badge variant="neutral">{file.category}</Badge>
+                  <Badge variant="secondary">{file.category}</Badge>
                 ) : (
                   <span>—</span>
                 )}
               </td>
               <td className="px-4 py-3">
-                <Badge variant="neutral">{mimeLabel(file.mimeType)}</Badge>
+                <Badge variant="secondary">{mimeLabel(file.mimeType)}</Badge>
               </td>
               <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
                 {file.uploadedTime

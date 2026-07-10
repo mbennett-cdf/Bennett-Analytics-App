@@ -18,7 +18,7 @@ export interface CdmTimeSeries {
   space: string;
   externalId: string;
   name: string;
-  description: string;
+  description: string | null;
   unit: string | null;
   type: 'numeric' | 'string' | 'state' | null;
 }

@@ -14,11 +14,15 @@ function makeClient(): CogniteClient {
     datapoints: {
       retrieve: vi.fn(),
     },
-  } as Partial<CogniteClient> as CogniteClient;
+  } as unknown as CogniteClient;
 }
 
 function makeFileNode(overrides: Partial<Record<string, unknown>> = {}) {
   return {
+    instanceType: 'node' as const,
+    version: 1,
+    createdTime: 0,
+    lastUpdatedTime: 0,
     space: 'my_space',
     externalId: 'FILE-001',
     properties: {
@@ -41,6 +45,10 @@ function makeFileNode(overrides: Partial<Record<string, unknown>> = {}) {
 
 function makeAssetNode(overrides: Partial<Record<string, unknown>> = {}) {
   return {
+    instanceType: 'node' as const,
+    version: 1,
+    createdTime: 0,
+    lastUpdatedTime: 0,
     space: 'my_space',
     externalId: 'PUMP-101',
     properties: {
@@ -61,6 +69,10 @@ function makeAssetNode(overrides: Partial<Record<string, unknown>> = {}) {
 
 function makeTsNode(overrides: Partial<Record<string, unknown>> = {}) {
   return {
+    instanceType: 'node' as const,
+    version: 1,
+    createdTime: 0,
+    lastUpdatedTime: 0,
     space: 'my_space',
     externalId: 'TS-001',
     properties: {
@@ -80,6 +92,10 @@ function makeTsNode(overrides: Partial<Record<string, unknown>> = {}) {
 
 function makeActivityNode(overrides: Partial<Record<string, unknown>> = {}) {
   return {
+    instanceType: 'node' as const,
+    version: 1,
+    createdTime: 0,
+    lastUpdatedTime: 0,
     space: 'my_space',
     externalId: 'WO-001',
     properties: {
@@ -378,8 +394,8 @@ describe(CdmApiService.name, () => {
       const page2Ts = { ...makeTsNode(), externalId: 'TS-002', properties: { cdf_cdm: { 'CogniteTimeSeries/v1': { name: 'Page2 TS', description: '', type: 'numeric', unit: null } } } };
 
       vi.mocked(client.instances.list)
-        .mockResolvedValueOnce({ items: [page1Ts], nextCursor: 'cursor-abc' })
-        .mockResolvedValueOnce({ items: [page2Ts] });
+        .mockResolvedValueOnce({ items: [page1Ts], nextCursor: 'cursor-abc' } as never)
+        .mockResolvedValueOnce({ items: [page2Ts] } as never);
 
       const results = await service.listTimeSeriesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
@@ -397,8 +413,8 @@ describe(CdmApiService.name, () => {
       const page2 = { ...makeActivityNode(), externalId: 'WO-002', properties: { cdf_cdm: { 'CogniteActivity/v1': { name: 'Page2 WO', description: '', startTime: null, endTime: null, scheduledStartTime: null, scheduledEndTime: null } } } };
 
       vi.mocked(client.instances.list)
-        .mockResolvedValueOnce({ items: [makeActivityNode()], nextCursor: 'cursor-xyz' })
-        .mockResolvedValueOnce({ items: [page2] });
+        .mockResolvedValueOnce({ items: [makeActivityNode()], nextCursor: 'cursor-xyz' } as never)
+        .mockResolvedValueOnce({ items: [page2] } as never);
 
       const results = await service.listActivitiesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 

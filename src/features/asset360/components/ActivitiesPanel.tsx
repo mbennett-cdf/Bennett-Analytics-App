@@ -25,10 +25,10 @@ function TableSkeleton() {
     <div className="divide-y divide-border">
       {[1, 2, 3, 4].map((i) => (
         <div key={i} className="flex items-center gap-4 px-4 py-3">
-          <Shimmer className="h-4 w-1/4" />
-          <Shimmer className="h-4 w-1/3" />
-          <Shimmer className="h-4 w-[14%]" />
-          <Shimmer className="h-4 w-[14%]" />
+          <Shimmer className="h-4 w-1/4">Loading</Shimmer>
+          <Shimmer className="h-4 w-1/3">Loading</Shimmer>
+          <Shimmer className="h-4 w-[14%]">Loading</Shimmer>
+          <Shimmer className="h-4 w-[14%]">Loading</Shimmer>
         </div>
       ))}
     </div>

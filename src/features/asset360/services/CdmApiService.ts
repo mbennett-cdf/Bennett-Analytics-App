@@ -186,7 +186,7 @@ export class CdmApiService implements CdmService {
     const ts = response[0];
     if (!ts?.datapoints) return [];
     return ts.datapoints
-      .filter((dp): dp is { timestamp: Date; value: number } => dp.value !== undefined && typeof dp.value === 'number')
+      .filter((dp): dp is { timestamp: Date; value: number } => 'value' in dp && dp.value !== undefined && typeof dp.value === 'number')
       .map((dp) => ({ timestamp: dp.timestamp instanceof Date ? dp.timestamp.getTime() : Number(dp.timestamp), value: dp.value }));
   }
 
