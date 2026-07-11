@@ -13,6 +13,12 @@
       "skillPath": "skills/correctness-and-error-handling/SKILL.md",
       "computedHash": "99b268ef958eacc0d1e8f1f4138033ba98eb8f62414a3f48585ce7d702161012"
     },
+    "create-agent": {
+      "source": "cognitedata/builder-skills",
+      "sourceType": "github",
+      "skillPath": "skills/create-agent/SKILL.md",
+      "computedHash": "48de3b880d484a26cfda28d34bc57c5f3aa2527c6f4897b8908e45cbed6f8fbb"
+    },
     "create-client-tool": {
       "source": "cognitedata/builder-skills",
       "sourceType": "github",

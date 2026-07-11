@@ -27,15 +27,15 @@ function SkeletonOverview() {
     <Card>
       <CardHeader>
         <div className="flex items-start justify-between gap-4">
-          <Shimmer className="h-6 w-40" />
-          <Shimmer className="h-5 w-20" />
+          <Shimmer className="h-6 w-40">Loading</Shimmer>
+          <Shimmer className="h-5 w-20">Loading</Shimmer>
         </div>
       </CardHeader>
       <CardContent>
         <div className="flex flex-col gap-3">
-          <Shimmer className="h-4 w-full" />
-          <Shimmer className="h-4 w-3/4" />
-          <Shimmer className="mt-1 h-4 w-1/2" />
+          <Shimmer className="h-4 w-full">Loading</Shimmer>
+          <Shimmer className="h-4 w-3/4">Loading</Shimmer>
+          <Shimmer className="mt-1 h-4 w-1/2">Loading</Shimmer>
         </div>
       </CardContent>
     </Card>

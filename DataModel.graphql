@@ -1,0 +1,2097 @@
+"""
+The describable core concept is used as a standard way of holding the bare minimum of information about the instance.
+
+@name Describable
+"""
+interface CogniteDescribable
+  @nodeAndEdge
+  @container(indexes: [{ identifier: "name", fields: ["name"] }]) {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+}
+
+"""
+The CogniteSourceable core concept is used to standardize the way source information is stored.
+
+@name Sourceable
+"""
+interface CogniteSourceable
+  @nodeAndEdge
+  @container(
+    indexes: [
+      { identifier: "sourceId", fields: ["sourceId"], cursorable: true }
+      { identifier: "source", fields: ["source"] }
+      { identifier: "sourceCreatedTime", fields: ["sourceCreatedTime"] }
+      {
+        identifier: "sourceUpdatedTime"
+        fields: ["sourceUpdatedTime"]
+        cursorable: true
+      }
+    ]
+  ) {
+  """
+  The identifier in the source system.
+  @name Source ID
+  """
+  sourceId: String
+  """
+  Context of the source id. For systems where the sourceId is globally unique, the sourceContext is expected to not be set.
+  @name Source context
+  """
+  sourceContext: String
+  """
+  A direct relation to a source system instance.
+  @name Source
+  """
+  source: CogniteSourceSystem
+  """
+  The time the instance was created in the source system (if available).
+  @name Source created
+  """
+  sourceCreatedTime: Timestamp
+  """
+  The time the instance was last updated in the source system (if available).
+  @name Source last updated
+  """
+  sourceUpdatedTime: Timestamp
+  """
+  The user identifier from the source system who created the source data. This identifier is not guaranteed to match user identifiers in Cognite Data Fusion.
+  @name Source created by
+  """
+  sourceCreatedUser: String
+  """
+  The user identifier from the source system who last updated the source data. This identifier is not guaranteed to match user identifiers in Cognite Data Fusion.
+  @name Source last updated by
+  """
+  sourceUpdatedUser: String
+}
+
+"""
+The CogniteSourceSystem core concept is used to standardize the way source system is stored.
+@name Source system
+"""
+type CogniteSourceSystem implements CogniteDescribable {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  """
+  The version identifier for the source system.
+  @name Version
+  """
+  version: String
+  """
+  The manufacturer of the source system.
+  @name Manufacturer
+  """
+  manufacturer: String
+}
+
+"""
+CogniteSchedulable represents the metadata about when an activity (or similar) starts and ends.
+@name Schedulable
+"""
+interface CogniteSchedulable
+  @container(
+    indexes: [
+      { identifier: "startTime", fields: ["startTime"], cursorable: true }
+      { identifier: "endTime", fields: ["endTime"], cursorable: true }
+      {
+        identifier: "scheduledStartTime"
+        fields: ["scheduledStartTime"]
+        cursorable: true
+      }
+      {
+        identifier: "scheduledEndTime"
+        fields: ["scheduledEndTime"]
+        cursorable: true
+      }
+    ]
+  ) {
+  """
+  The actual start time of an activity (or similar that extends this).
+  @name Start time
+  """
+  startTime: Timestamp
+  """
+  The actual end time of an activity (or similar that extends this).
+  @name End time
+  """
+  endTime: Timestamp
+  """
+  The planned start time of an activity (or similar that extends this).
+  @name Scheduled start time
+  """
+  scheduledStartTime: Timestamp
+  """
+  The planned end time of an activity (or similar that extends this).
+  @name Scheduled end time
+  """
+  scheduledEndTime: Timestamp
+}
+
+"""
+CogniteVisualizable defines the standard way to reference a related 3D resource.
+@name Visualizable
+"""
+interface CogniteVisualizable
+  @container(
+    constraints: [
+      {
+        identifier: "uniqueObject3D"
+        constraintType: UNIQUENESS
+        fields: ["object3D"]
+      }
+    ]
+    indexes: [
+      { identifier: "object3D", fields: ["object3D"], cursorable: true }
+    ]
+  ) {
+  """
+  Direct relation to a Cognite3DObject instance representing the 3D resource.
+  @name 3D object
+  """
+  object3D: Cognite3DObject
+}
+
+"""
+The Cognite3DTransformation object defines a comprehensive 3D transformation, enabling precise adjustments to an object's position, orientation, and size in the 3D coordinate system. It allows for the translation of objects along the three spatial axes, rotation around these axes using Euler angles, and scaling along each axis to modify the object's dimensions. The object's transformation is defined in "CDF space", a coordinate system where the positive Z axis is the up direction
+"""
+interface Cognite3DTransformation @nodeAndEdge {
+  "The displacement of the object along the X-axis in the 3D coordinate system"
+  translationX: Float @mapping(space: "cdf_cdm_3d")
+  "The displacement of the object along the Y-axis in the 3D coordinate system"
+  translationY: Float @mapping(space: "cdf_cdm_3d")
+  "The displacement of the object along the Z-axis in the 3D coordinate system"
+  translationZ: Float @mapping(space: "cdf_cdm_3d")
+  "The rotation of the object around the X-axis in radians"
+  eulerRotationX: Float @mapping(space: "cdf_cdm_3d")
+  "The rotation of the object around the Y-axis in radians"
+  eulerRotationY: Float @mapping(space: "cdf_cdm_3d")
+  "The rotation of the object around the Z-axis in radians"
+  eulerRotationZ: Float @mapping(space: "cdf_cdm_3d")
+  "The scaling factor applied to the object along the X-axis"
+  scaleX: Float @mapping(space: "cdf_cdm_3d")
+  "The scaling factor applied to the object along the Y-axis"
+  scaleY: Float @mapping(space: "cdf_cdm_3d")
+  "The scaling factor applied to the object along the Z-axis"
+  scaleZ: Float @mapping(space: "cdf_cdm_3d")
+}
+
+"""
+The cube map holds references to 6 images in used to visually represent the surrounding environment
+"""
+interface CogniteCubeMap {
+  "Direct relation to a file holding the front projection of the cube map"
+  front: CogniteFile @mapping(space: "cdf_cdm_3d")
+  "Direct relation to a file holding the back projection of the cube map"
+  back: CogniteFile @mapping(space: "cdf_cdm_3d")
+  "Direct relation to a file holding the left projection of the cube map"
+  left: CogniteFile @mapping(space: "cdf_cdm_3d")
+  "Direct relation to a file holding the right projection of the cube map"
+  right: CogniteFile @mapping(space: "cdf_cdm_3d")
+  "Direct relation to a file holding the top projection of the cube map"
+  top: CogniteFile @mapping(space: "cdf_cdm_3d")
+  "Direct relation to a file holding the bottom projection of the cube map"
+  bottom: CogniteFile @mapping(space: "cdf_cdm_3d")
+}
+
+"This is the virtual position representation of an object in the physical world, connecting an asset to one or more 3D resources"
+type Cognite3DObject implements CogniteDescribable {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  "Lowest X value in bounding box"
+  xMin: Float @mapping(space: "cdf_cdm_3d")
+  "Highest X value in bounding box"
+  xMax: Float @mapping(space: "cdf_cdm_3d")
+  "Lowest Y value in bounding box"
+  yMin: Float @mapping(space: "cdf_cdm_3d")
+  "Highest Y value in bounding box"
+  yMax: Float @mapping(space: "cdf_cdm_3d")
+  "Lowest Z value in bounding box"
+  zMin: Float @mapping(space: "cdf_cdm_3d")
+  "Highest Z value in bounding box"
+  zMax: Float @mapping(space: "cdf_cdm_3d")
+  "Asset that is tied to this 3D object"
+  asset: CogniteAsset @reverseDirectRelation(throughProperty: "object3D")
+  "List of up to 1000 CADNodes that represents the connected CogniteAsset"
+  cadNodes: [CogniteCADNode] @reverseDirectRelation(throughProperty: "object3D")
+  "Edge connection to Cognite360Image annotations that represents the connected CogniteAsset"
+  images360: [Cognite360Image]
+    @relation(
+      type: { space: "cdf_cdm", externalId: "image-360-annotation" }
+      edgeSource: "Cognite360ImageAnnotation"
+    )
+  "List of up to 1000 PointCloudVolumes that represents the connected CogniteAsset"
+  pointCloudVolumes: [CognitePointCloudVolume]
+    @reverseDirectRelation(throughProperty: "object3D")
+}
+
+"Groups revisions of 3D data of various kinds together (CAD, PointCloud, Image360)"
+interface Cognite3DModel implements CogniteDescribable {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  "Thumbnail of the 3D model"
+  thumbnail: CogniteFile @mapping(space: "cdf_cdm_3d")
+  "CAD, PointCloud or Image360"
+  type: Cognite3DModel_type @mapping(space: "cdf_cdm_3d")
+}
+
+"Navigational aid for traversing CogniteCADModel instances"
+type CogniteCADModel implements CogniteDescribable & Cognite3DModel
+  @view(
+    rawFilter: {
+      and: [
+        {
+          hasData: [
+            {
+              type: "container"
+              space: "cdf_cdm_3d"
+              externalId: "Cognite3DModel"
+            }
+          ]
+        }
+        {
+          equals: {
+            property: ["cdf_cdm_3d", "Cognite3DModel", "type"]
+            value: "CAD"
+          }
+        }
+      ]
+    }
+  ) {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  "Thumbnail of the 3D model"
+  thumbnail: CogniteFile
+  "CAD, PointCloud or Image360"
+  type: Cognite3DModel_type
+  "List of revisions for this CAD model"
+  revisions: [CogniteCADRevision]
+    @reverseDirectRelation(throughProperty: "model3D")
+}
+
+"""
+Shared revision information for various 3D data types. Normally not used directly, but through CognitePointCloudRevision, Image360Collection or CogniteCADRevision
+"""
+interface Cognite3DRevision {
+  status: Cognite3DRevision_status @mapping(space: "cdf_cdm_3d")
+  published: Boolean @mapping(space: "cdf_cdm_3d")
+  type: Cognite3DRevision_type @mapping(space: "cdf_cdm_3d")
+  model3D: Cognite3DModel @mapping(space: "cdf_cdm_3d")
+}
+
+"Navigational aid for traversing CognitePointCloudModel instances"
+type CognitePointCloudModel implements CogniteDescribable & Cognite3DModel
+  @view(
+    rawFilter: {
+      and: [
+        {
+          hasData: [
+            {
+              type: "container"
+              space: "cdf_cdm_3d"
+              externalId: "Cognite3DModel"
+            }
+          ]
+        }
+        {
+          equals: {
+            property: ["cdf_cdm_3d", "Cognite3DModel", "type"]
+            value: "PointCloud"
+          }
+        }
+      ]
+    }
+  ) {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  "Thumbnail of the 3D model"
+  thumbnail: CogniteFile
+  "CAD, PointCloud or Image360"
+  type: Cognite3DModel_type
+  "List of revisions for this PointCloud model"
+  revisions: [CognitePointCloudRevision]
+    @reverseDirectRelation(throughProperty: "model3D")
+}
+
+"Navigational aid for traversing Cognite360ImageModel instances"
+type Cognite360ImageModel implements CogniteDescribable & Cognite3DModel
+  @view(
+    rawFilter: {
+      and: [
+        {
+          hasData: [
+            {
+              type: "container"
+              space: "cdf_cdm_3d"
+              externalId: "Cognite3DModel"
+            }
+          ]
+        }
+        {
+          equals: {
+            property: ["cdf_cdm_3d", "Cognite3DModel", "type"]
+            value: "Image360"
+          }
+        }
+      ]
+    }
+  ) {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  "Thumbnail of the 3D model"
+  thumbnail: CogniteFile
+  "CAD, PointCloud or Image360"
+  type: Cognite3DModel_type
+  "List Cognite360Image collections for this instance"
+  collections: [Cognite360ImageCollection]
+    @reverseDirectRelation(throughProperty: "model3D")
+}
+
+type CogniteCADRevision implements Cognite3DRevision
+  @view(
+    rawFilter: {
+      and: [
+        {
+          hasData: [
+            {
+              type: "container"
+              space: "cdf_cdm_3d"
+              externalId: "Cognite3DRevision"
+            }
+          ]
+        }
+        {
+          equals: {
+            property: ["cdf_cdm_3d", "Cognite3DModel", "type"]
+            value: "CAD"
+          }
+        }
+      ]
+    }
+  ) {
+  status: Cognite3DRevision_status
+  published: Boolean
+  type: Cognite3DRevision_type
+  "."
+  model3D: CogniteCADModel
+  "The 3D API revision identifier for this CAD model"
+  revisionId: Int64 @mapping(space: "cdf_cdm_3d")
+}
+
+"Navigational aid for traversing CognitePointCloudRevision instances"
+type CognitePointCloudRevision implements Cognite3DRevision
+  @view(
+    rawFilter: {
+      and: [
+        {
+          hasData: [
+            {
+              type: "container"
+              space: "cdf_cdm_3d"
+              externalId: "Cognite3DRevision"
+            }
+          ]
+        }
+        {
+          equals: {
+            property: ["cdf_cdm_3d", "Cognite3DModel", "type"]
+            value: "PointCloud"
+          }
+        }
+      ]
+    }
+  ) {
+  status: Cognite3DRevision_status
+  published: Boolean
+  type: Cognite3DRevision_type
+  "."
+  model3D: CognitePointCloudModel
+  "The 3D API revision identifier for this PointCloud model"
+  revisionId: Int64 @mapping(space: "cdf_cdm_3d")
+}
+
+"Represents a logical collection of Cognite360Image instances"
+type Cognite360ImageCollection implements CogniteDescribable & Cognite3DRevision
+  @view(
+    rawFilter: {
+      and: [
+        {
+          hasData: [
+            {
+              type: "container"
+              space: "cdf_cdm_3d"
+              externalId: "Cognite3DRevision"
+            }
+          ]
+        }
+        {
+          equals: {
+            property: ["cdf_cdm_3d", "Cognite3DModel", "type"]
+            value: "Image360"
+          }
+        }
+      ]
+    }
+  ) {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  status: Cognite3DRevision_status
+  published: Boolean
+  type: Cognite3DRevision_type
+  model3D: Cognite360ImageModel
+}
+
+"Represents nodes from the 3D model that have been contextualized"
+type CogniteCADNode implements CogniteDescribable {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  "Direct relation to object3D grouping for this node"
+  object3D: Cognite3DObject @mapping(space: "cdf_cdm_3d")
+  "Direct relation to Cognite3DModel"
+  model3D: CogniteCADModel @mapping(space: "cdf_cdm_3d")
+  "Reference to a node within a CAD model from the 3D API"
+  cadNodeReference: String @mapping(space: "cdf_cdm_3d")
+  "List of direct relations to instances of Cognite3DRevision which this CogniteCADNode exists in."
+  revisions: [CogniteCADRevision] @mapping(space: "cdf_cdm_3d") @directRelation
+  """
+  List of tree indexes in the same order as revisions. Used by Reveal and similar applications to map from CogniteCADNode to tree index
+  """
+  treeIndexes: [Int64] @mapping(space: "cdf_cdm_3d")
+  """
+  List of subtree sizes in the same order as revisions. Used by Reveal and similar applications to know how many nodes exists below this node in the hierarchy
+  """
+  subTreeSizes: [Int64] @mapping(space: "cdf_cdm_3d")
+}
+
+"PointCloud volume definition"
+type CognitePointCloudVolume implements CogniteDescribable {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  "Direct relation to object3D grouping for this node"
+  object3D: Cognite3DObject @mapping(space: "cdf_cdm_3d")
+  "Direct relation to Cognite3DModel instance"
+  model3D: CogniteCADModel @mapping(space: "cdf_cdm_3d")
+  "Unique volume metric hashes used to access the 3D specialized data storage"
+  volumeReferences: [String] @mapping(space: "cdf_cdm_3d")
+  "List of direct relations to revision information"
+  revisions: [CogniteCADRevision] @mapping(space: "cdf_cdm_3d") @directRelation
+  "Type of volume (Cylinder or Box)"
+  volumeType: CognitePointCloudVolume_volumeType @mapping(space: "cdf_cdm_3d")
+  "Relevant coordinates for the volume type, 9 floats in total, that defines the volume"
+  volume: [Float] @mapping(space: "cdf_cdm_3d")
+  """
+  Specifies the version the ‘volume’ field is following. Volume definition is today 9 floats (property volume)
+  """
+  formatVersion: String @mapping(space: "cdf_cdm_3d")
+}
+
+type Cognite360Image implements Cognite3DTransformation & CogniteCubeMap {
+  "The displacement of the object along the X-axis in the 3D coordinate system"
+  translationX: Float
+  "The displacement of the object along the Y-axis in the 3D coordinate system"
+  translationY: Float
+  "The displacement of the object along the Z-axis in the 3D coordinate system"
+  translationZ: Float
+  "The rotation of the object around the X-axis in radians"
+  eulerRotationX: Float
+  "The rotation of the object around the Y-axis in radians"
+  eulerRotationY: Float
+  "The rotation of the object around the Z-axis in radians"
+  eulerRotationZ: Float
+  "The scaling factor applied to the object along the X-axis"
+  scaleX: Float
+  "The scaling factor applied to the object along the Y-axis"
+  scaleY: Float
+  "The scaling factor applied to the object along the Z-axis"
+  scaleZ: Float
+  "Direct relation to a file holding the front projection of the cube map"
+  front: CogniteFile
+  "Direct relation to a file holding the back projection of the cube map"
+  back: CogniteFile
+  "Direct relation to a file holding the left projection of the cube map"
+  left: CogniteFile
+  "Direct relation to a file holding the right projection of the cube map"
+  right: CogniteFile
+  "Direct relation to a file holding the top projection of the cube map"
+  top: CogniteFile
+  "Direct relation to a file holding the bottom projection of the cube map"
+  bottom: CogniteFile
+  "Direct relation to Cognite360ImageCollection"
+  collection360: Cognite360ImageCollection @mapping(space: "cdf_cdm_3d")
+  "Direct relation to Cognite3DGroup instance that groups different Cognite360Image instances to the same station"
+  station360: Cognite360ImageStation
+    @mapping(space: "cdf_cdm_3d", property: "group3d")
+  "The timestamp when the 6 photos were taken"
+  takenAt: Timestamp @mapping(space: "cdf_cdm_3d")
+}
+
+"A way to group images across collections. Used for creating visual scan history"
+type Cognite360ImageStation implements CogniteDescribable
+  @view(
+    rawFilter: {
+      and: [
+        {
+          hasData: [
+            {
+              type: "container"
+              space: "cdf_cdm_3d"
+              externalId: "Cognite3DGroup"
+            }
+          ]
+        }
+        {
+          equals: {
+            property: ["cdf_cdm_3d", "Cognite3DGroup", "groupType"]
+            value: "Station360"
+          }
+        }
+      ]
+    }
+  ) {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  "Type of group"
+  groupType: Cognite3DGroup_groupType
+    @mapping(space: "cdf_cdm_3d", container: "Cognite3DGroup")
+}
+
+type Cognite360ImageAnnotation implements CogniteDescribable & CogniteSourceable & CogniteAnnotation
+  @edge {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  """
+  The identifier in the source system.
+  @name Source ID
+  """
+  sourceId: String
+  """
+  Context of the source id. For systems where the sourceId is globally unique, the sourceContext is expected to not be set.
+  @name Source context
+  """
+  sourceContext: String
+  """
+  A direct relation to a source system instance.
+  @name Source
+  """
+  source: CogniteSourceSystem
+  """
+  The time the instance was created in the source system (if available).
+  @name Source created
+  """
+  sourceCreatedTime: Timestamp
+  """
+  The time the instance was last updated in the source system (if available).
+  @name Source last updated
+  """
+  sourceUpdatedTime: Timestamp
+  """
+  The user identifier from the source system who created the source data. This identifier is not guaranteed to match user identifiers in Cognite Data Fusion.
+  @name Source created by
+  """
+  sourceCreatedUser: String
+  """
+  The user identifier from the source system who last updated the source data. This identifier is not guaranteed to match user identifiers in Cognite Data Fusion.
+  @name Source last updated by
+  """
+  sourceUpdatedUser: String
+  """
+  The confidence that the annotation is a good match.
+  @name Confidence
+  """
+  confidence: Float
+  """
+  The status of the annotation.
+  @name Status
+  """
+  status: CogniteAnnotation_status
+  "List of floats representing the polygon. Format depends on formatVersion"
+  polygon: [Float] @mapping(space: "cdf_cdm_3d")
+  "Specifies the storage representation for the polygon"
+  formatVersion: String @mapping(space: "cdf_cdm_3d")
+}
+
+"""
+Assets represent systems that support industrial functions or processes. Assets are often called 'functional locations'.
+@name Asset
+"""
+type CogniteAsset implements CogniteVisualizable & CogniteDescribable & CogniteSourceable
+  @container(
+    constraints: [
+      {
+        identifier: "describablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteDescribable" }
+      }
+      {
+        identifier: "visualizablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteVisualizable" }
+      }
+      {
+        identifier: "sourceablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteSourceable" }
+      }
+    ]
+    indexes: [
+      { identifier: "parent", fields: ["assetHierarchy_parent"] }
+      { identifier: "path", fields: ["assetHierarchy_path"] }
+      { identifier: "root", fields: ["assetHierarchy_root"] }
+    ]
+  ) {
+  """
+  Direct relation to a Cognite3DObject instance representing the 3D resource.
+  @name 3D object
+  """
+  object3D: Cognite3DObject
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  """
+  The identifier in the source system.
+  @name Source ID
+  """
+  sourceId: String
+  """
+  Context of the source id. For systems where the sourceId is globally unique, the sourceContext is expected to not be set.
+  @name Source context
+  """
+  sourceContext: String
+  """
+  A direct relation to a source system instance.
+  @name Source
+  """
+  source: CogniteSourceSystem
+  """
+  The time the instance was created in the source system (if available).
+  @name Source created
+  """
+  sourceCreatedTime: Timestamp
+  """
+  The time the instance was last updated in the source system (if available).
+  @name Source last updated
+  """
+  sourceUpdatedTime: Timestamp
+  """
+  The user identifier from the source system who created the source data. This identifier is not guaranteed to match user identifiers in Cognite Data Fusion.
+  @name Source created by
+  """
+  sourceCreatedUser: String
+  """
+  The user identifier from the source system who last updated the source data. This identifier is not guaranteed to match user identifiers in Cognite Data Fusion.
+  @name Source last updated by
+  """
+  sourceUpdatedUser: String
+  """
+  The parent of the asset.
+  @name Parent
+  """
+  parent: CogniteAsset @mapping(property: "assetHierarchy_parent")
+  """
+  An automatically updated reference to the top-level asset of the hierarchy.
+  @name Root
+  """
+  root: CogniteAsset @mapping(property: "assetHierarchy_root")
+  """
+  An automatically updated ordered list of this asset's ancestors, starting with the root asset. Enables subtree filtering to find all assets under a parent.
+  @name Path
+  """
+  path: [CogniteAsset]
+    @mapping(property: "assetHierarchy_path")
+    @directRelation
+    @limits(maxListSize: 100)
+  """
+  The last time the path was updated for this asset.
+  @name Path last updated time
+  """
+  pathLastUpdatedTime: Timestamp
+    @mapping(property: "assetHierarchy_path_last_updated_time")
+  """
+  Specifies the class of the asset. It's a direct relation to CogniteAssetClass.
+  @name Asset class
+  """
+  assetClass: CogniteAssetClass
+  """
+  Specifies the type of the asset.
+  @name Asset type
+  """
+  type: CogniteAssetType
+  """
+  An automatically updated list of files related to the asset.
+  @name Files
+  """
+  files: [CogniteFile] @reverseDirectRelation(throughProperty: "assets")
+  """
+  An automatically updated list of assets with this asset as their parent.
+  @name Children
+  """
+  children: [CogniteAsset] @reverseDirectRelation(throughProperty: "parent")
+  """
+  An automatically updated list of equipment related to the asset.
+  @name Equipment
+  """
+  equipment: [CogniteEquipment] @reverseDirectRelation(throughProperty: "asset")
+  """
+  An automatically updated list of activities related to the asset.
+  @name Activities
+  """
+  activities: [CogniteActivity]
+    @reverseDirectRelation(throughProperty: "assets")
+  """
+  An automatically updated list of time series related to the asset.
+  @name Time series
+  """
+  timeSeries: [CogniteTimeSeries]
+    @reverseDirectRelation(throughProperty: "assets")
+}
+
+"""
+Represents the class of an asset.
+@name Asset class
+"""
+type CogniteAssetClass implements CogniteDescribable
+  @container(
+    constraints: [
+      {
+        identifier: "describablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteDescribable" }
+      }
+      {
+        identifier: "uniqueCodeConstraint"
+        constraintType: UNIQUENESS
+        fields: ["code", "standard"]
+      }
+    ]
+  ) {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  """
+  A unique identifier for the class of asset.
+  @name Code
+  """
+  code: String
+  """
+  A text string to specify which standard the class is from.
+  @name Standard
+  """
+  standard: String
+}
+
+"""
+Represents the type of an asset.
+@name Asset type
+"""
+type CogniteAssetType implements CogniteDescribable
+  @container(
+    constraints: [
+      {
+        identifier: "describablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteDescribable" }
+      }
+    ]
+    indexes: [
+      { identifier: "code", fields: ["code"], cursorable: true }
+      { identifier: "standard", fields: ["standard", "code"], cursorable: true }
+    ]
+  ) {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  """
+  A unique identifier for the type of asset.
+  @name Code
+  """
+  code: String
+  """
+  A text string to specify which standard the type is from.
+  @name Standard
+  """
+  standard: String
+  """
+  Specifies the class the type belongs to.
+  @name Asset class
+  """
+  assetClass: CogniteAssetClass
+}
+
+"""
+Equipment represents physical supplies or devices.
+@name Equipment
+"""
+type CogniteEquipment implements CogniteDescribable & CogniteSourceable
+  @container(
+    constraints: [
+      {
+        identifier: "describablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteDescribable" }
+      }
+      {
+        identifier: "sourceablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteSourceable" }
+      }
+    ]
+    indexes: [
+      { identifier: "serialNumber", fields: ["serialNumber"], cursorable: true }
+      { identifier: "manufacturer", fields: ["manufacturer"], cursorable: true }
+      { identifier: "asset", fields: ["asset"], cursorable: true }
+    ]
+  ) {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  """
+  The identifier in the source system.
+  @name Source ID
+  """
+  sourceId: String
+  """
+  Context of the source id. For systems where the sourceId is globally unique, the sourceContext is expected to not be set.
+  @name Source context
+  """
+  sourceContext: String
+  """
+  A direct relation to a source system instance.
+  @name Source
+  """
+  source: CogniteSourceSystem
+  """
+  The time the instance was created in the source system (if available).
+  @name Source created
+  """
+  sourceCreatedTime: Timestamp
+  """
+  The time the instance was last updated in the source system (if available).
+  @name Source last updated
+  """
+  sourceUpdatedTime: Timestamp
+  """
+  The user identifier from the source system who created the source data. This identifier is not guaranteed to match user identifiers in Cognite Data Fusion.
+  @name Source created by
+  """
+  sourceCreatedUser: String
+  """
+  The user identifier from the source system who last updated the source data. This identifier is not guaranteed to match user identifiers in Cognite Data Fusion.
+  @name Source last updated by
+  """
+  sourceUpdatedUser: String
+  """
+  The asset the equipment is related to.
+  @name Asset
+  """
+  asset: CogniteAsset
+  """
+  The serial number of the equipment.
+  @name Serial number
+  """
+  serialNumber: String
+  """
+  The manufacturer of the equipment.
+  @name Manufacturer
+  """
+  manufacturer: String
+  """
+  Specifies the type of the equipment.
+  @name Equipment type
+  """
+  equipmentType: CogniteEquipmentType
+  """
+  A list of files the equipment relates to.
+  @name Files
+  """
+  files: [CogniteFile] @directRelation
+  """
+  An automatically updated list of activities related to the equipment.
+  @name Activities
+  """
+  activities: [CogniteActivity]
+    @reverseDirectRelation(throughProperty: "equipment")
+  """
+  An automatically updated list of time series related to the equipment.
+  @name Time series
+  """
+  timeSeries: [CogniteTimeSeries]
+    @reverseDirectRelation(throughProperty: "equipment")
+}
+
+"""
+Represents the type of equipment.
+@name Equipment type
+"""
+type CogniteEquipmentType implements CogniteDescribable
+  @container(
+    constraints: [
+      {
+        identifier: "describablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteDescribable" }
+      }
+      {
+        identifier: "uniqueCodeConstraint"
+        constraintType: UNIQUENESS
+        fields: ["code", "standard"]
+      }
+    ]
+  ) {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  """
+  A unique identifier for the type of equipment.
+  @name Code
+  """
+  code: String
+  """
+  The class of equipment.
+  @name Equipment class
+  """
+  equipmentClass: String
+  """
+  An identifier for the standard this equipment type is sourced from, for example, ISO 14224.
+  @name Standard
+  """
+  standard: String
+  """
+  A reference to the source of the equipment standard.
+  @name Standard reference
+  """
+  standardReference: String
+}
+
+"""
+Represents files.
+@name File
+"""
+type CogniteFile implements CogniteDescribable & CogniteSourceable
+  @container(
+    constraints: [
+      {
+        identifier: "describablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteDescribable" }
+      }
+      {
+        identifier: "sourceablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteSourceable" }
+      }
+    ]
+  ) {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  """
+  The identifier in the source system.
+  @name Source ID
+  """
+  sourceId: String
+  """
+  Context of the source id. For systems where the sourceId is globally unique, the sourceContext is expected to not be set.
+  @name Source context
+  """
+  sourceContext: String
+  """
+  A direct relation to a source system instance.
+  @name Source
+  """
+  source: CogniteSourceSystem
+  """
+  The time the instance was created in the source system (if available).
+  @name Source created
+  """
+  sourceCreatedTime: Timestamp
+  """
+  The time the instance was last updated in the source system (if available).
+  @name Source last updated
+  """
+  sourceUpdatedTime: Timestamp
+  """
+  The user identifier from the source system who created the source data. This identifier is not guaranteed to match user identifiers in Cognite Data Fusion.
+  @name Source created by
+  """
+  sourceCreatedUser: String
+  """
+  The user identifier from the source system who last updated the source data. This identifier is not guaranteed to match user identifiers in Cognite Data Fusion.
+  @name Source last updated by
+  """
+  sourceUpdatedUser: String
+  """
+  A list of assets this file is related to.
+  @name Assets
+  """
+  assets: [CogniteAsset] @directRelation @limits(maxListSize: 1200)
+  """
+  The MIME type of the file.
+  @name MIME type
+  """
+  mimeType: String
+  """
+  Contains the path elements from the source (if the source system has a file system hierarchy or similar).
+  @name Directory
+  """
+  directory: String
+  """
+  Specifies if the file content has been uploaded to Cognite Data Fusion or not.
+  @name Is uploaded
+  """
+  isUploaded: Boolean @default(value: "false")
+  """
+  The time the file upload completed.
+  @name Uploaded time
+  """
+  uploadedTime: Timestamp
+  """
+  Specifies the detected category the file belongs to. It's a direct relation to an instance of CogniteFileCategory.
+  @name Category
+  """
+  category: CogniteFileCategory
+  """
+  An automatically updated list of equipment this file is related to.
+  @name Equipment
+  """
+  equipment: [CogniteEquipment] @reverseDirectRelation(throughProperty: "files")
+}
+
+"""
+Represents the categories of files as determined by contextualization or categorization.
+@name File category
+"""
+type CogniteFileCategory implements CogniteDescribable
+  @container(
+    constraints: [
+      {
+        identifier: "describablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteDescribable" }
+      }
+      {
+        identifier: "uniqueCodeConstraint"
+        constraintType: UNIQUENESS
+        fields: ["code", "standard"]
+      }
+    ]
+  ) {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  """
+  An identifier for the category, for example, 'AA' for Accounting (from NORSOK).
+  @name Code
+  """
+  code: String!
+  """
+  The name of the standard the category originates from, for example, 'NORSOK'.
+  @name Standard
+  """
+  standard: String
+  """
+  A reference to the source of the category standard.
+  @name Standard reference
+  """
+  standardReference: String
+}
+
+"""
+Represents activities. Activities typically happen over a period and have a start and end time.
+@name Activity
+"""
+type CogniteActivity implements CogniteDescribable & CogniteSourceable & CogniteSchedulable
+  @container(
+    constraints: [
+      {
+        identifier: "describablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteDescribable" }
+      }
+      {
+        identifier: "sourceablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteSourceable" }
+      }
+      {
+        identifier: "schedulablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteSchedulable" }
+      }
+    ]
+  ) {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  """
+  The identifier in the source system.
+  @name Source ID
+  """
+  sourceId: String
+  """
+  Context of the source id. For systems where the sourceId is globally unique, the sourceContext is expected to not be set.
+  @name Source context
+  """
+  sourceContext: String
+  """
+  A direct relation to a source system instance.
+  @name Source
+  """
+  source: CogniteSourceSystem
+  """
+  The time the instance was created in the source system (if available).
+  @name Source created
+  """
+  sourceCreatedTime: Timestamp
+  """
+  The time the instance was last updated in the source system (if available).
+  @name Source last updated
+  """
+  sourceUpdatedTime: Timestamp
+  """
+  The user identifier from the source system who created the source data. This identifier is not guaranteed to match user identifiers in Cognite Data Fusion.
+  @name Source created by
+  """
+  sourceCreatedUser: String
+  """
+  The user identifier from the source system who last updated the source data. This identifier is not guaranteed to match user identifiers in Cognite Data Fusion.
+  @name Source last updated by
+  """
+  sourceUpdatedUser: String
+  """
+  The actual start time of an activity (or similar that extends this).
+  @name Start time
+  """
+  startTime: Timestamp
+  """
+  The actual end time of an activity (or similar that extends this).
+  @name End time
+  """
+  endTime: Timestamp
+  """
+  The planned start time of an activity (or similar that extends this).
+  @name Scheduled start time
+  """
+  scheduledStartTime: Timestamp
+  """
+  The planned end time of an activity (or similar that extends this).
+  @name Scheduled end time
+  """
+  scheduledEndTime: Timestamp
+  """
+  A list of assets the activity is related to.
+  @name Assets
+  """
+  assets: [CogniteAsset] @directRelation @limits(maxListSize: 1200)
+  """
+  A list of equipment the activity is related to.
+  @name Equipment
+  """
+  equipment: [CogniteEquipment] @directRelation
+  """
+  A list of time series the activity is related to.
+  @name Time series
+  """
+  timeSeries: [CogniteTimeSeries] @directRelation
+}
+
+"""
+Represents a series of data points in time order.
+@name Time series
+"""
+type CogniteTimeSeries implements CogniteDescribable & CogniteSourceable
+  @container(
+    constraints: [
+      {
+        identifier: "describablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteDescribable" }
+      }
+      {
+        identifier: "sourceablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteSourceable" }
+      }
+    ]
+    indexes: [
+      { identifier: "stateSet", fields: ["stateSet"], cursorable: true }
+    ]
+  ) {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  """
+  The identifier in the source system.
+  @name Source ID
+  """
+  sourceId: String
+  """
+  Context of the source id. For systems where the sourceId is globally unique, the sourceContext is expected to not be set.
+  @name Source context
+  """
+  sourceContext: String
+  """
+  A direct relation to a source system instance.
+  @name Source
+  """
+  source: CogniteSourceSystem
+  """
+  The time the instance was created in the source system (if available).
+  @name Source created
+  """
+  sourceCreatedTime: Timestamp
+  """
+  The time the instance was last updated in the source system (if available).
+  @name Source last updated
+  """
+  sourceUpdatedTime: Timestamp
+  """
+  The user identifier from the source system who created the source data. This identifier is not guaranteed to match user identifiers in Cognite Data Fusion.
+  @name Source created by
+  """
+  sourceCreatedUser: String
+  """
+  The user identifier from the source system who last updated the source data. This identifier is not guaranteed to match user identifiers in Cognite Data Fusion.
+  @name Source last updated by
+  """
+  sourceUpdatedUser: String
+  """
+  Specifies whether the time series is a step time series or not. It is only in effect when the type is 'numeric'.
+  @name Is step
+  """
+  isStep: Boolean! @default(value: "false")
+  """
+  Specifies the data type of the data points. Valid values: 'numeric', 'string', 'state'.
+  @name Type
+  """
+  type: CogniteTimeSeries_type
+  """
+  The unit specified in the source system.
+  @name Source unit
+  """
+  sourceUnit: String
+  """
+  The unit of the time series.
+  @name Unit
+  """
+  unit: CogniteUnit
+  """
+  A list of assets the time series is related to.
+  @name Assets
+  """
+  assets: [CogniteAsset] @directRelation @limits(maxListSize: 1200)
+  """
+  A list of equipment the time series is related to.
+  @name Equipment
+  """
+  equipment: [CogniteEquipment] @directRelation
+  """
+  The state set of the time series. It is only in effect when the type is 'state'.
+  @name State set
+  """
+  stateSet: JSONObject
+  """
+  An automatically updated list of activities the time series is related to.
+  @name Activities
+  """
+  activities: [CogniteActivity]
+    @reverseDirectRelation(throughProperty: "timeSeries")
+}
+
+"""
+Annotation represents contextualization results or links.
+@name Annotation
+"""
+interface CogniteAnnotation implements CogniteDescribable & CogniteSourceable
+  @edge
+  @container(
+    constraints: [
+      {
+        identifier: "describablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteDescribable" }
+      }
+      {
+        identifier: "sourceablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteSourceable" }
+      }
+    ]
+  ) {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  """
+  The identifier in the source system.
+  @name Source ID
+  """
+  sourceId: String
+  """
+  Context of the source id. For systems where the sourceId is globally unique, the sourceContext is expected to not be set.
+  @name Source context
+  """
+  sourceContext: String
+  """
+  A direct relation to a source system instance.
+  @name Source
+  """
+  source: CogniteSourceSystem
+  """
+  The time the instance was created in the source system (if available).
+  @name Source created
+  """
+  sourceCreatedTime: Timestamp
+  """
+  The time the instance was last updated in the source system (if available).
+  @name Source last updated
+  """
+  sourceUpdatedTime: Timestamp
+  """
+  The user identifier from the source system who created the source data. This identifier is not guaranteed to match user identifiers in Cognite Data Fusion.
+  @name Source created by
+  """
+  sourceCreatedUser: String
+  """
+  The user identifier from the source system who last updated the source data. This identifier is not guaranteed to match user identifiers in Cognite Data Fusion.
+  @name Source last updated by
+  """
+  sourceUpdatedUser: String
+  """
+  The confidence that the annotation is a good match.
+  @name Confidence
+  """
+  confidence: Float
+  """
+  The status of the annotation.
+  @name Status
+  """
+  status: CogniteAnnotation_status
+}
+
+"""
+Represents an annotation on a diagram, with bounding box coordinates for the annotated region.
+@name Diagram annotation
+"""
+type CogniteDiagramAnnotation implements CogniteDescribable & CogniteSourceable & CogniteAnnotation
+  @edge
+  @container(
+    constraints: [
+      {
+        identifier: "describablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteDescribable" }
+      }
+      {
+        identifier: "sourceablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteSourceable" }
+      }
+      {
+        identifier: "annotationPresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteAnnotation" }
+      }
+    ]
+  ) {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  """
+  The identifier in the source system.
+  @name Source ID
+  """
+  sourceId: String
+  """
+  Context of the source id. For systems where the sourceId is globally unique, the sourceContext is expected to not be set.
+  @name Source context
+  """
+  sourceContext: String
+  """
+  A direct relation to a source system instance.
+  @name Source
+  """
+  source: CogniteSourceSystem
+  """
+  The time the instance was created in the source system (if available).
+  @name Source created
+  """
+  sourceCreatedTime: Timestamp
+  """
+  The time the instance was last updated in the source system (if available).
+  @name Source last updated
+  """
+  sourceUpdatedTime: Timestamp
+  """
+  The user identifier from the source system who created the source data. This identifier is not guaranteed to match user identifiers in Cognite Data Fusion.
+  @name Source created by
+  """
+  sourceCreatedUser: String
+  """
+  The user identifier from the source system who last updated the source data. This identifier is not guaranteed to match user identifiers in Cognite Data Fusion.
+  @name Source last updated by
+  """
+  sourceUpdatedUser: String
+  """
+  The confidence that the annotation is a good match.
+  @name Confidence
+  """
+  confidence: Float
+  """
+  The status of the annotation.
+  @name Status
+  """
+  status: CogniteAnnotation_status
+  """
+    The number of the page on which this annotation is located in startNode file. The first page has number 1.
+
+  @name Start node page number
+  """
+  startNodePageNumber: Int64
+  """
+    The number of the page on which this annotation is located in the endNode file if an endNode is present. The first page has number 1.
+
+  @name End node page number
+  """
+  endNodePageNumber: Int64
+  """
+    A value between [0,1]. The minimum abscissa of the bounding box (left edge). Must be strictly less than startNodeXMax.
+
+  @name Start node X min
+  """
+  startNodeXMin: Float
+  """
+    A value between [0,1]. The maximum abscissa of the bounding box (right edge). Must be strictly more than startNodeXMin.
+
+  @name Start node X max
+  """
+  startNodeXMax: Float
+  """
+    A value between [0,1]. The minimum ordinate of the bounding box (bottom edge). Must be strictly less than startNodeYMax.
+
+  @name Start node Y min
+  """
+  startNodeYMin: Float
+  """
+    A value between [0,1]. The maximum ordinate of the bounding box (top edge). Must be strictly more than startNodeYMin.
+
+  @name Start node Y max
+  """
+  startNodeYMax: Float
+  """
+  The text extracted from within the bounding box on the startNode.
+  @name Start node text
+  """
+  startNodeText: String
+  """
+    A value between [0,1]. The minimum abscissa of the bounding box (left edge). Must be strictly less than endNodeXMax. Only applicable if an endNode is defined.
+
+  @name End node X min
+  """
+  endNodeXMin: Float
+  """
+    A value between [0,1]. The maximum abscissa of the bounding box (right edge). Must be strictly more than endNodeXMin. Only applicable if an endNode is defined.
+
+  @name End node X max
+  """
+  endNodeXMax: Float
+  """
+    A value between [0,1]. The minimum ordinate of the bounding box (bottom edge). Must be strictly less than endNodeYMax. Only applicable if an endNode is defined.
+
+  @name End node Y min
+  """
+  endNodeYMin: Float
+  """
+    A value between [0,1]. The maximum ordinate of the bounding box (top edge). Must be strictly more than endNodeYMin. Only applicable if an endNode is defined.
+
+  @name End node Y max
+  """
+  endNodeYMax: Float
+  """
+    The text extracted from within the bounding box on the endNode. Only applicable if an endNode is defined.
+
+  @name End node text
+  """
+  endNodeText: String
+}
+
+"""
+Represents a single unit of measurement.
+@name Unit
+"""
+type CogniteUnit implements CogniteDescribable
+  @container(
+    constraints: [
+      {
+        identifier: "describablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteDescribable" }
+      }
+    ]
+  ) {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  """
+  The symbol for the unit of measurement.
+  @name Symbol
+  """
+  symbol: String
+  """
+  Specifies the physical quantity the unit measures.
+  @name Quantity
+  """
+  quantity: String
+  """
+  The source of the unit specification.
+  @name Source
+  """
+  source: String
+  """
+  A reference to the source of the unit specification.
+  @name Source reference
+  """
+  sourceReference: String
+}
+
+"""
+Represents a set of valid states for state time series.
+@name State set
+"""
+type CogniteStateSet implements CogniteDescribable & CogniteSourceable
+  @container(
+    constraints: [
+      {
+        identifier: "describablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteDescribable" }
+      }
+      {
+        identifier: "sourceablePresent"
+        constraintType: REQUIRES
+        require: { space: "cdf_cdm", externalId: "CogniteSourceable" }
+      }
+    ]
+  ) {
+  """
+  The name of the instance.
+  @name Name
+  """
+  name: String
+  """
+  The description of the instance.
+  @name Description
+  """
+  description: String
+  """
+  A list of tags for the instance. Max: 1000.
+  @name Tags
+  """
+  tags: [String]
+  """
+  Alternative names for the instance.
+  @name Aliases
+  """
+  aliases: [String]
+  """
+  The identifier in the source system.
+  @name Source ID
+  """
+  sourceId: String
+  """
+  Context of the source id. For systems where the sourceId is globally unique, the sourceContext is expected to not be set.
+  @name Source context
+  """
+  sourceContext: String
+  """
+  A direct relation to a source system instance.
+  @name Source
+  """
+  source: CogniteSourceSystem
+  """
+  The time the instance was created in the source system (if available).
+  @name Source created
+  """
+  sourceCreatedTime: Timestamp
+  """
+  The time the instance was last updated in the source system (if available).
+  @name Source last updated
+  """
+  sourceUpdatedTime: Timestamp
+  """
+  The user identifier from the source system who created the source data. This identifier is not guaranteed to match user identifiers in Cognite Data Fusion.
+  @name Source created by
+  """
+  sourceCreatedUser: String
+  """
+  The user identifier from the source system who last updated the source data. This identifier is not guaranteed to match user identifiers in Cognite Data Fusion.
+  @name Source last updated by
+  """
+  sourceUpdatedUser: String
+  """
+  A list of valid states. Each state contains a numeric value and a string value.
+  @name States
+  """
+  states: [JSONObject!]!
+}
+
+enum Cognite3DModel_type @import {
+  CAD
+  PointCloud
+  Image360
+}
+
+enum Cognite3DRevision_status @import {
+  Queued
+  Processing
+  Done
+  Failed
+}
+
+enum Cognite3DRevision_type @import {
+  CAD
+  PointCloud
+  Image360
+}
+
+enum CognitePointCloudVolume_volumeType @import {
+  Cylinder
+  Box
+}
+
+enum Cognite3DGroup_groupType @import {
+  Station360
+}
+
+enum CogniteAnnotation_status {
+  Suggested
+  Approved
+  Rejected
+}
+
+enum CogniteTimeSeries_type {
+  "Time series with string data points."
+  string
+  "Time series with double floating point data points."
+  numeric
+  "Time series with state data points."
+  state
+}

@@ -14,11 +14,15 @@ function makeClient(): CogniteClient {
     datapoints: {
       retrieve: vi.fn(),
     },
-  } as Partial<CogniteClient> as CogniteClient;
+  } as unknown as CogniteClient;
 }
 
 function makeFileNode(overrides: Partial<Record<string, unknown>> = {}) {
   return {
+    instanceType: 'node' as const,
+    version: 1,
+    createdTime: 0,
+    lastUpdatedTime: 0,
     space: 'my_space',
     externalId: 'FILE-001',
     properties: {
@@ -41,6 +45,10 @@ function makeFileNode(overrides: Partial<Record<string, unknown>> = {}) {
 
 function makeAssetNode(overrides: Partial<Record<string, unknown>> = {}) {
   return {
+    instanceType: 'node' as const,
+    version: 1,
+    createdTime: 0,
+    lastUpdatedTime: 0,
     space: 'my_space',
     externalId: 'PUMP-101',
     properties: {
@@ -61,6 +69,10 @@ function makeAssetNode(overrides: Partial<Record<string, unknown>> = {}) {
 
 function makeTsNode(overrides: Partial<Record<string, unknown>> = {}) {
   return {
+    instanceType: 'node' as const,
+    version: 1,
+    createdTime: 0,
+    lastUpdatedTime: 0,
     space: 'my_space',
     externalId: 'TS-001',
     properties: {
@@ -80,6 +92,10 @@ function makeTsNode(overrides: Partial<Record<string, unknown>> = {}) {
 
 function makeActivityNode(overrides: Partial<Record<string, unknown>> = {}) {
   return {
+    instanceType: 'node' as const,
+    version: 1,
+    createdTime: 0,
+    lastUpdatedTime: 0,
     space: 'my_space',
     externalId: 'WO-001',
     properties: {
@@ -369,6 +385,75 @@ describe(CdmApiService.name, () => {
       await expect(
         service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' })
       ).rejects.toThrow('Server error');
+    });
+  });
+
+  describe('cursor-based pagination', () => {
+    it('follows nextCursor and merges results across pages for listTimeSeriesForAsset', async () => {
+      const page1Ts = makeTsNode({ name: 'Page1 TS' });
+      const page2Ts = { ...makeTsNode(), externalId: 'TS-002', properties: { cdf_cdm: { 'CogniteTimeSeries/v1': { name: 'Page2 TS', description: '', type: 'numeric', unit: null } } } };
+
+      vi.mocked(client.instances.list)
+        .mockResolvedValueOnce({ items: [page1Ts], nextCursor: 'cursor-abc' } as never)
+        .mockResolvedValueOnce({ items: [page2Ts] } as never);
+
+      const results = await service.listTimeSeriesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
+
+      expect(client.instances.list).toHaveBeenCalledTimes(2);
+      expect(client.instances.list).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ cursor: 'cursor-abc' })
+      );
+      expect(results).toHaveLength(2);
+      expect(results[0].name).toBe('Page1 TS');
+      expect(results[1].name).toBe('Page2 TS');
+    });
+
+    it('follows nextCursor and merges results across pages for listActivitiesForAsset', async () => {
+      const page2 = { ...makeActivityNode(), externalId: 'WO-002', properties: { cdf_cdm: { 'CogniteActivity/v1': { name: 'Page2 WO', description: '', startTime: null, endTime: null, scheduledStartTime: null, scheduledEndTime: null } } } };
+
+      vi.mocked(client.instances.list)
+        .mockResolvedValueOnce({ items: [makeActivityNode()], nextCursor: 'cursor-xyz' } as never)
+        .mockResolvedValueOnce({ items: [page2] } as never);
+
+      const results = await service.listActivitiesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
+
+      expect(client.instances.list).toHaveBeenCalledTimes(2);
+      expect(results).toHaveLength(2);
+    });
+
+    it('follows nextCursor and merges results across pages for listFilesForAsset', async () => {
+      const page2 = { ...makeFileNode(), externalId: 'FILE-002' };
+
+      vi.mocked(client.instances.list)
+        .mockResolvedValueOnce({ items: [makeFileNode()], nextCursor: 'cursor-123' })
+        .mockResolvedValueOnce({ items: [page2] });
+
+      const results = await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
+
+      expect(results).toHaveLength(2);
+    });
+
+    it('stops fetching when nextCursor is absent', async () => {
+      vi.mocked(client.instances.list).mockResolvedValue({ items: [makeTsNode()] });
+
+      await service.listTimeSeriesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
+
+      expect(client.instances.list).toHaveBeenCalledTimes(1);
+    });
+
+    it('respects the maxItems cap and stops fetching when reached', async () => {
+      // Simulate a cursor chain that would go on forever — we cap at 1000 items
+      vi.mocked(client.instances.list).mockResolvedValue({
+        items: Array.from({ length: 100 }, (_, i) => ({ ...makeTsNode(), externalId: `TS-${i}` })),
+        nextCursor: 'always-more',
+      });
+
+      const results = await service.listTimeSeriesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
+
+      // 1000 / 100 per page = 10 calls
+      expect(client.instances.list).toHaveBeenCalledTimes(10);
+      expect(results).toHaveLength(1000);
     });
   });
 });

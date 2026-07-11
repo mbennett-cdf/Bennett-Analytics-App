@@ -6,12 +6,14 @@
   "infra": "appsApi",
   "deployments": [
     {
-      "org": "publicdata",
-      "project": "publicdatacdm",
-      "baseUrl": "https://api.cognitedata.com",
+      "org": "cog-enablement-bootcamp",
+      "project": "cdf-bootcamp-76-test",
+      "baseUrl": "https://westeurope-1.cognitedata.com",
       "published": false,
-      "deployClientId": "",
-      "deploySecretName": "PUBLICDATA_PUBLICDATACDM_API"
+			"provider": "cdf",
+			"LOGIN_FLOW": "client_credentials",
+			"IDP_TOKEN_URL": "https://westeuope-1.cognitedata.com/16e3985b-ebe8-4e24-9da4-933e21a9fc81/oauth2/token"
+			
     }
   ]
 }

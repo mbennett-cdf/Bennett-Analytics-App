@@ -64,7 +64,7 @@ function ViewerContent({ file, onClose }: ViewerProps) {
               >
                 <IconChevronLeft className="size-4" aria-hidden />
               </button>
-              <Badge variant="neutral">
+              <Badge variant="secondary">
                 {page} / {numPages}
               </Badge>
               <button
