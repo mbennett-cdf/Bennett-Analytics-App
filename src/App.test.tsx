@@ -1,12 +1,20 @@
 import type { HostAppAPI, ConnectToHostAppResult } from '@cognite/app-sdk';
 import { CogniteClient } from '@cognite/sdk';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from './App';
 
 type AppDeps = NonNullable<ComponentProps<typeof App>['deps']>;
+
+function renderWithProviders(ui: ReactElement) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 5 * 60 * 1000, gcTime: 10 * 60 * 1000 } },
+  });
+  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+}
 
 function makeApi(): HostAppAPI {
   return {
@@ -45,12 +53,12 @@ describe('App', () => {
   });
 
   it('renders loading state', () => {
-    render(<App deps={makeLoadingDeps()} />);
+    renderWithProviders(<App deps={makeLoadingDeps()} />);
     expect(screen.getByText('Loading project...')).toBeInTheDocument();
   });
 
   it('renders the Asset 360 search box once connected', async () => {
-    render(<App deps={makeConnectedDeps()} />);
+    renderWithProviders(<App deps={makeConnectedDeps()} />);
     await waitFor(() =>
       expect(screen.getByRole('combobox')).toBeInTheDocument()
     );
@@ -70,7 +78,7 @@ describe('App', () => {
       ),
       createClient: vi.fn<AppDeps['createClient']>((config) => new CogniteClient(config)),
     };
-    render(<App deps={deps} />);
+    renderWithProviders(<App deps={deps} />);
     await waitFor(() =>
       expect(screen.getByRole('combobox')).toBeInTheDocument()
     );

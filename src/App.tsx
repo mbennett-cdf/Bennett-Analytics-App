@@ -2,7 +2,6 @@ import { connectToHostApp as connectToHostAppImpl } from '@cognite/app-sdk';
 import type { HostAppAPI } from '@cognite/app-sdk';
 import { CogniteSdkProvider, useCogniteSdk } from '@cognite/app-sdk/react';
 import { Alert, AlertDescription, Card, CardContent, Loader, TooltipProvider } from '@cognite/aura/components';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import type { ComponentProps } from 'react';
 
@@ -83,13 +82,11 @@ function App({
   }, [connectToHostApp]);
 
   return (
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { staleTime: 5 * 60 * 1000, gcTime: 10 * 60 * 1000 } } })}>
-      <TooltipProvider>
-        <CogniteSdkProvider loadingFallback={loadingFallback} errorFallback={errorFallback} deps={deps}>
-          <AppContent api={connection?.api ?? null} initialState={connection?.initialState} />
-        </CogniteSdkProvider>
-      </TooltipProvider>
-    </QueryClientProvider>
+    <TooltipProvider>
+      <CogniteSdkProvider loadingFallback={loadingFallback} errorFallback={errorFallback} deps={deps}>
+        <AppContent api={connection?.api ?? null} initialState={connection?.initialState} />
+      </CogniteSdkProvider>
+    </TooltipProvider>
   );
 }
 
