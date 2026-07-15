@@ -54,10 +54,10 @@ export function clearAllFileCache(): void {
  * The JS SDK doesn't expose `extendedExpiration`, so we call the API directly.
  */
 async function getDownloadUrlExtended(
-  client: CogniteClient,
+  client: FileResolutionClient,
   fileId: number,
 ): Promise<string> {
-  const result = await client.post<{ items: Array<{ downloadUrl: string }> }>(
+  const result = await client.post(
     `/api/v1/projects/${client.project}/files/downloadlink`,
     {
       data: { items: [{ id: fileId }] },
@@ -74,7 +74,7 @@ async function getDownloadUrlExtended(
  * Converts Office documents to PDF.
  */
 async function getPdfTemporaryLink(
-  client: CogniteClient,
+  client: FileResolutionClient,
   fileId: number,
 ): Promise<string> {
   const response = await client.documents.preview.pdfTemporaryLink(fileId);
@@ -90,6 +90,22 @@ export interface ResolvedFileConfig {
   mimeType: string;
 }
 
+export interface FileResolutionClient {
+  project: CogniteClient['project'];
+  post: (
+    path: string,
+    options: {
+      data: { items: Array<{ id: number }> };
+      params: { extendedExpiration: boolean };
+    }
+  ) => Promise<{ data: { items: Array<{ downloadUrl: string }> } }>;
+  documents: {
+    preview: {
+      pdfTemporaryLink: CogniteClient['documents']['preview']['pdfTemporaryLink'];
+    };
+  };
+}
+
 /**
  * Resolve a CDF file to a download URL and effective MIME type.
  *
@@ -101,7 +117,7 @@ export interface ResolvedFileConfig {
  * Results are cached for 59 minutes.
  */
 export async function resolveFileDownloadConfig(
-  client: CogniteClient,
+  client: FileResolutionClient,
   file: FileInfo,
 ): Promise<ResolvedFileConfig> {
   const cacheKey = `${client.project}:${file.id}`;

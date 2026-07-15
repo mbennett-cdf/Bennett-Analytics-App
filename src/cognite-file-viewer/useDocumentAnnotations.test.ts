@@ -2,7 +2,13 @@ import type { CogniteClient } from '@cognite/sdk';
 import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { clearAnnotationCache, useDocumentAnnotations } from './useDocumentAnnotations';
+import {
+  ANNOTATION_MAX_PAGES,
+  ANNOTATION_PAGE_SIZE,
+  ANNOTATION_TOTAL_CAP,
+  clearAnnotationCache,
+  useDocumentAnnotations,
+} from './useDocumentAnnotations';
 
 function makeEdge(partial: {
   externalId: string;
@@ -106,7 +112,7 @@ describe('useDocumentAnnotations', () => {
           .fn()
           .mockResolvedValueOnce({
             items: {
-              annotations: Array.from({ length: 10_000 }, (_, i) =>
+              annotations: Array.from({ length: ANNOTATION_PAGE_SIZE }, (_, i) =>
                 makeEdge({ externalId: `e-${i}`, props: { startNodePageNumber: 1 } })
               ),
             },
@@ -124,8 +130,171 @@ describe('useDocumentAnnotations', () => {
       useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
     );
 
-    await waitFor(() => expect(result.current.annotations.length).toBe(10_001));
+    await waitFor(() => expect(result.current.annotations.length).toBe(ANNOTATION_PAGE_SIZE + 1));
     expect(client.instances.query).toHaveBeenCalledTimes(2);
+    expect(client.instances.query).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        with: expect.objectContaining({
+          annotations: expect.objectContaining({ limit: ANNOTATION_PAGE_SIZE }),
+        }),
+        select: expect.objectContaining({
+          annotations: expect.objectContaining({ limit: ANNOTATION_PAGE_SIZE }),
+        }),
+      })
+    );
+    expect(client.instances.query).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        cursors: { annotations: 'cursor-2' },
+      })
+    );
+  });
+
+  it('stops after the maximum page count when cursors continue', async () => {
+    const mockQuery = vi.fn().mockImplementation(() =>
+      Promise.resolve({
+        items: { annotations: [] },
+        nextCursor: { annotations: 'repeating-cursor' },
+      })
+    );
+    const client = { project: 'p', instances: { query: mockQuery } } as unknown as CogniteClient;
+
+    const { result } = renderHook(() =>
+      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
+    );
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.annotations).toEqual([]);
+    expect(mockQuery).toHaveBeenCalledTimes(ANNOTATION_MAX_PAGES);
+  });
+
+  it('stops pagination at the total cap and makes no further requests', async () => {
+    const mockQuery = vi.fn();
+
+    for (let i = 0; i <= ANNOTATION_MAX_PAGES; i++) {
+      mockQuery.mockResolvedValueOnce({
+        items: {
+          annotations: Array.from({ length: ANNOTATION_PAGE_SIZE }, (_, j) =>
+            makeEdge({ externalId: `p${i}-e${j}`, props: { startNodePageNumber: 1 } })
+          ),
+        },
+        nextCursor: { annotations: `cursor-${i + 1}` },
+      });
+    }
+
+    const client = { project: 'p', instances: { query: mockQuery } } as unknown as CogniteClient;
+
+    const { result } = renderHook(() =>
+      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
+    );
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.annotations.length).toBe(ANNOTATION_TOTAL_CAP);
+    expect(mockQuery).toHaveBeenCalledTimes(ANNOTATION_TOTAL_CAP / ANNOTATION_PAGE_SIZE);
+  });
+
+  it('applies the result cap after rejecting unusable edges', async () => {
+    const rejected = Array.from({ length: ANNOTATION_PAGE_SIZE }, (_, i) =>
+      makeEdge({ externalId: `rejected-${i}`, props: { status: 'Rejected' } })
+    );
+    const unmappable = {
+      ...makeEdge({ externalId: 'unmappable' }),
+      properties: {},
+    };
+    const useful = Array.from({ length: ANNOTATION_PAGE_SIZE }, (_, i) =>
+      makeEdge({ externalId: `useful-${i}` })
+    );
+    const query = vi.fn().mockResolvedValue({
+      items: { annotations: [...rejected, unmappable, ...useful] },
+    });
+    const client = { project: 'p', instances: { query } } as unknown as CogniteClient;
+
+    const { result } = renderHook(() =>
+      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
+    );
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.annotations).toHaveLength(ANNOTATION_PAGE_SIZE);
+    expect(result.current.annotations[0].id).toContain('useful-0');
+  });
+
+  it('continues past rejected pages until the useful result cap', async () => {
+    const rejectedPages = ANNOTATION_MAX_PAGES - ANNOTATION_TOTAL_CAP / ANNOTATION_PAGE_SIZE;
+    const mockQuery = vi.fn();
+
+    for (let i = 0; i < rejectedPages; i++) {
+      mockQuery.mockResolvedValueOnce({
+        items: {
+          annotations: Array.from({ length: ANNOTATION_PAGE_SIZE }, (_, j) =>
+            makeEdge({ externalId: `rejected-${i}-${j}`, props: { status: 'Rejected' } })
+          ),
+        },
+        nextCursor: { annotations: `rejected-cursor-${i + 1}` },
+      });
+    }
+
+    for (let i = 0; i < ANNOTATION_TOTAL_CAP / ANNOTATION_PAGE_SIZE; i++) {
+      mockQuery.mockResolvedValueOnce({
+        items: {
+          annotations: Array.from({ length: ANNOTATION_PAGE_SIZE }, (_, j) =>
+            makeEdge({ externalId: `useful-${i}-${j}` })
+          ),
+        },
+        nextCursor: { annotations: `useful-cursor-${i + 1}` },
+      });
+    }
+
+    const client = { project: 'p', instances: { query: mockQuery } } as unknown as CogniteClient;
+
+    const { result } = renderHook(() =>
+      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
+    );
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.annotations).toHaveLength(ANNOTATION_TOTAL_CAP);
+    expect(mockQuery).toHaveBeenCalledTimes(ANNOTATION_MAX_PAGES);
+  });
+
+  it('does not over-collect when the last page would exceed the cap', async () => {
+    const fullPages = ANNOTATION_TOTAL_CAP / ANNOTATION_PAGE_SIZE - 1;
+    const mockQuery = vi.fn();
+
+    for (let i = 0; i < fullPages; i++) {
+      mockQuery.mockResolvedValueOnce({
+        items: {
+          annotations: Array.from({ length: ANNOTATION_PAGE_SIZE }, (_, j) =>
+            makeEdge({ externalId: `p${i}-e${j}`, props: { startNodePageNumber: 1 } })
+          ),
+        },
+        nextCursor: { annotations: `cursor-${i + 1}` },
+      });
+    }
+
+    mockQuery.mockResolvedValueOnce({
+      items: {
+        annotations: Array.from({ length: ANNOTATION_PAGE_SIZE + 1 }, (_, j) =>
+          makeEdge({ externalId: `last-${j}`, props: { startNodePageNumber: 1 } })
+        ),
+      },
+      nextCursor: { annotations: 'should-never-follow' },
+    });
+
+    const client = { project: 'p', instances: { query: mockQuery } } as unknown as CogniteClient;
+
+    const { result } = renderHook(() =>
+      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
+    );
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.annotations.length).toBe(ANNOTATION_TOTAL_CAP);
+    expect(result.current.annotations[ANNOTATION_TOTAL_CAP - 1].id).toContain(
+      `last-${ANNOTATION_PAGE_SIZE - 1}`
+    );
+    expect(result.current.annotations.some((annotation) =>
+      annotation.id.includes(`last-${ANNOTATION_PAGE_SIZE}`)
+    )).toBe(false);
+    expect(mockQuery).toHaveBeenCalledTimes(fullPages + 1);
   });
 
   it('uses cache on second mount', async () => {

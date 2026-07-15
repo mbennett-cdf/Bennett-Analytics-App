@@ -33,13 +33,13 @@ vi.mock('./useDocumentAnnotations', () => ({
 describe('CogniteFileViewer', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    global.fetch = vi.fn();
+    globalThis.fetch = vi.fn();
     URL.createObjectURL = vi.fn(() => 'blob:mock');
     URL.revokeObjectURL = vi.fn();
   });
 
   it('shows loading then text content for text urls', async () => {
-    vi.mocked(global.fetch).mockResolvedValue({
+    vi.mocked(globalThis.fetch).mockResolvedValue({
       ok: true,
       text: async () => 'hello world',
     } as Response);
@@ -52,7 +52,7 @@ describe('CogniteFileViewer', () => {
   });
 
   it('shows default error when text fetch fails', async () => {
-    vi.mocked(global.fetch).mockResolvedValue({
+    vi.mocked(globalThis.fetch).mockResolvedValue({
       ok: false,
       status: 500,
     } as Response);
@@ -99,7 +99,7 @@ describe('CogniteFileViewer', () => {
   });
 
   it('renders image after blob fetch and load', async () => {
-    vi.mocked(global.fetch).mockResolvedValue({
+    vi.mocked(globalThis.fetch).mockResolvedValue({
       ok: true,
       blob: async () => new Blob(['img'], { type: 'image/png' }),
     } as Response);

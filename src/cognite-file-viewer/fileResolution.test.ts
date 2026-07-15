@@ -1,23 +1,26 @@
-import type { CogniteClient, FileInfo } from '@cognite/sdk';
+import type { FileInfo } from '@cognite/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { FileResolutionClient } from './fileResolution';
 import {
   clearAllFileCache,
   clearFileCache,
   resolveFileDownloadConfig,
 } from './fileResolution';
 
-function makeClient(overrides: Partial<CogniteClient> = {}): CogniteClient {
+function makeClient(overrides: Partial<FileResolutionClient> = {}): FileResolutionClient {
   return {
     project: 'publicdatacdm',
-    post: vi.fn(),
+    post: vi.fn<FileResolutionClient['post']>(),
     documents: {
       preview: {
-        pdfTemporaryLink: vi.fn(),
+        pdfTemporaryLink: vi.fn<
+          FileResolutionClient['documents']['preview']['pdfTemporaryLink']
+        >(),
       },
     },
     ...overrides,
-  } as unknown as CogniteClient;
+  };
 }
 
 function makeFile(partial: Partial<FileInfo> & Pick<FileInfo, 'id'>): FileInfo {
@@ -98,7 +101,7 @@ describe('fileResolution', () => {
           pdfTemporaryLink: vi.fn().mockResolvedValue({ temporaryLink: 'https://cdn.example/tmp.pdf' }),
         },
       },
-    } as Partial<CogniteClient>);
+    });
     const file = makeFile({
       id: 4,
       name: 'spec.docx',

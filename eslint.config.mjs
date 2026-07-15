@@ -34,7 +34,7 @@ const noUnusedVarsOptions = {
 
 export default tseslint.config(
   {
-    ignores: ['dist', 'build', '.next', 'coverage', '*.min.js', '.agents', '.cursor', '.claude'],
+    ignores: ['dist', 'build', '.next', 'coverage', '*.min.js', '.agents', '.cursor', '.claude', 'lib'],
   },
   {
     files: ['**/*.{js,mjs,cjs,ts,tsx}'],
