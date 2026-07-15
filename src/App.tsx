@@ -2,34 +2,16 @@ import { connectToHostApp as connectToHostAppImpl } from '@cognite/app-sdk';
 import type { HostAppAPI } from '@cognite/app-sdk';
 import { CogniteSdkProvider, useCogniteSdk } from '@cognite/app-sdk/react';
 import { Alert, AlertDescription, Card, CardContent, Loader, TooltipProvider } from '@cognite/aura/components';
-import { Component, useEffect, useState } from 'react';
-import type { ComponentProps, ComponentType, ReactNode } from 'react';
+import { useEffect, useState } from 'react';
+import type { ComponentProps, ComponentType } from 'react';
 
 import { Asset360View as Asset360ViewImpl } from './features/asset360/components/Asset360View';
 import { Asset360StateProvider } from './features/asset360/state/Asset360StateProvider';
 import { Asset360ViewModelContext, makeDefaultViewModelDeps } from './features/asset360/useAsset360ViewModel';
 import { HostApiProvider } from './host/HostApiContext';
+import { ErrorBoundary } from './shared/components/ErrorBoundary';
 
-type ErrorBoundaryProps = { children: ReactNode; fallback: ReactNode };
-type ErrorBoundaryState = { hasError: boolean };
-
-export class AppErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  constructor(props: ErrorBoundaryProps) {
-    super(props);
-    this.state = { hasError: false };
-  }
-
-  static getDerivedStateFromError(): ErrorBoundaryState {
-    return { hasError: true };
-  }
-
-  render(): ReactNode {
-    if (this.state.hasError) {
-      return this.props.fallback;
-    }
-    return this.props.children;
-  }
-}
+export { ErrorBoundary as AppErrorBoundary } from './shared/components/ErrorBoundary';
 
 const loadingFallback = (
   <main className="min-h-screen bg-muted/50 text-foreground">
@@ -122,7 +104,7 @@ function App({
   if (connectionFailed) return errorFallback;
 
   return (
-    <AppErrorBoundary fallback={errorFallback}>
+    <ErrorBoundary fallback={errorFallback}>
       <TooltipProvider>
         <CogniteSdkProvider loadingFallback={loadingFallback} errorFallback={errorFallback} deps={deps}>
           <AppContent
@@ -132,7 +114,7 @@ function App({
           />
         </CogniteSdkProvider>
       </TooltipProvider>
-    </AppErrorBoundary>
+    </ErrorBoundary>
   );
 }
 

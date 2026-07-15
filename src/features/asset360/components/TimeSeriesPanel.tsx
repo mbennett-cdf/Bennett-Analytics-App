@@ -1,8 +1,17 @@
 import { Badge, Shimmer } from '@cognite/aura/components';
+import { lazy, Suspense } from 'react';
 
+import { ErrorBoundary } from '../../../shared/components/ErrorBoundary';
 import type { CdmTimeSeries, DataPoint, NodeRef } from '../services/types';
 
-import { TimeSeriesChart } from './TimeSeriesChart';
+const TimeSeriesChart = lazy(async () => {
+  const module = await import('./TimeSeriesChart');
+  return { default: module.TimeSeriesChart };
+});
+
+export function TimeSeriesChartLoadError() {
+  return <p className="px-4 py-3 text-sm text-destructive-foreground">Unable to load the time-series chart.</p>;
+}
 
 interface TimeSeriesPanelProps {
   timeSeries: CdmTimeSeries[];
@@ -124,7 +133,17 @@ export function TimeSeriesPanel({
           ) : datapointsError ? (
             <p className="px-4 py-3 text-sm text-destructive-foreground">{datapointsError}</p>
           ) : (
-            <TimeSeriesChart datapoints={datapoints} unit={activeSeries?.unit ?? null} />
+            <ErrorBoundary fallback={<TimeSeriesChartLoadError />}>
+              <Suspense
+                fallback={
+                  <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
+                    Loading chart…
+                  </div>
+                }
+              >
+                <TimeSeriesChart datapoints={datapoints} unit={activeSeries?.unit ?? null} />
+              </Suspense>
+            </ErrorBoundary>
           )}
         </div>
       )}
