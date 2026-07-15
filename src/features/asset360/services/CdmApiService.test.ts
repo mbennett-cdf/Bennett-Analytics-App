@@ -1,8 +1,18 @@
 import type { CogniteClient } from '@cognite/sdk';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+import {
+  createRetryExecutor,
+  PASSTHROUGH_EXECUTOR,
+  type RetryExecutor,
+} from '../../../shared/cdf/CdfTaskRunner';
+
 import { CdmApiService } from './CdmApiService';
 import type { CdmAsset, CdmTimeSeries, CdmActivity, CdmFile } from './types';
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
 
 function makeClient(): CogniteClient {
   return {
@@ -15,6 +25,27 @@ function makeClient(): CogniteClient {
       retrieve: vi.fn(),
     },
   } as unknown as CogniteClient;
+}
+
+/**
+ * A retry executor with deterministic deps for asserting retry behavior.
+ * Uses a passthrough runner so no concurrency queuing is involved in these tests.
+ */
+function makeTestRetryExecutor(
+  sleepFn: (ms: number) => Promise<void> = vi.fn().mockResolvedValue(undefined),
+): RetryExecutor {
+  return createRetryExecutor({
+    runner: { run: <T>(fn: () => Promise<T>) => fn() },
+    policyDeps: {
+      now: () => 0,
+      random: () => 0.5,
+      sleep: sleepFn,
+    },
+  });
+}
+
+function makeError(status: number): Error & { status: number } {
+  return Object.assign(new Error(`HTTP ${status}`), { status });
 }
 
 function makeFileNode(overrides: Partial<Record<string, unknown>> = {}) {
@@ -115,13 +146,17 @@ function makeActivityNode(overrides: Partial<Record<string, unknown>> = {}) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Suite — passes PASSTHROUGH_EXECUTOR so tests are deterministic
+// ---------------------------------------------------------------------------
+
 describe(CdmApiService.name, () => {
   let client: CogniteClient;
   let service: CdmApiService;
 
   beforeEach(() => {
     client = makeClient();
-    service = new CdmApiService(client);
+    service = new CdmApiService(client, PASSTHROUGH_EXECUTOR);
     vi.clearAllMocks();
   });
 
@@ -454,6 +489,101 @@ describe(CdmApiService.name, () => {
       // 1000 / 100 per page = 10 calls
       expect(client.instances.list).toHaveBeenCalledTimes(10);
       expect(results).toHaveLength(1000);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Retry integration — tests showing the executor seam wires up correctly
+  // ---------------------------------------------------------------------------
+
+  describe('retry integration', () => {
+    it('retries a 429 on searchAssets and returns the successful result', async () => {
+      const mockSleep = vi.fn().mockResolvedValue(undefined);
+      const retryService = new CdmApiService(client, makeTestRetryExecutor(mockSleep));
+
+      vi.mocked(client.instances.search)
+        .mockRejectedValueOnce(makeError(429))
+        .mockResolvedValue({ items: [makeAssetNode()] });
+
+      const results = await retryService.searchAssets('pump');
+
+      expect(client.instances.search).toHaveBeenCalledTimes(2);
+      expect(mockSleep).toHaveBeenCalledOnce();
+      expect(results).toHaveLength(1);
+    });
+
+    it('retries a 429 on getAsset', async () => {
+      const mockSleep = vi.fn().mockResolvedValue(undefined);
+      const retryService = new CdmApiService(client, makeTestRetryExecutor(mockSleep));
+
+      vi.mocked(client.instances.retrieve)
+        .mockRejectedValueOnce(makeError(429))
+        .mockResolvedValue({ items: [makeAssetNode()] });
+
+      await retryService.getAsset({ space: 'my_space', externalId: 'PUMP-101' });
+
+      expect(client.instances.retrieve).toHaveBeenCalledTimes(2);
+      expect(mockSleep).toHaveBeenCalledOnce();
+    });
+
+    it('retries a 429 on an individual pagination page (listTimeSeriesForAsset)', async () => {
+      const mockSleep = vi.fn().mockResolvedValue(undefined);
+      const retryService = new CdmApiService(client, makeTestRetryExecutor(mockSleep));
+
+      vi.mocked(client.instances.list)
+        // First page attempt → 429
+        .mockRejectedValueOnce(makeError(429))
+        // First page retry → success with a cursor
+        .mockResolvedValueOnce({ items: [makeTsNode({ name: 'TS-Page1' })], nextCursor: 'c1' } as never)
+        // Second page → success
+        .mockResolvedValueOnce({ items: [makeTsNode({ name: 'TS-Page2' })] } as never);
+
+      const results = await retryService.listTimeSeriesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
+
+      expect(mockSleep).toHaveBeenCalledOnce(); // one retry
+      expect(client.instances.list).toHaveBeenCalledTimes(3); // fail + retry + page 2
+      expect(results).toHaveLength(2);
+    });
+
+    it('uses Retry-After header for delay on 429', async () => {
+      const mockSleep = vi.fn().mockResolvedValue(undefined);
+      const retryService = new CdmApiService(client, makeTestRetryExecutor(mockSleep));
+
+      const errWithHeader = Object.assign(makeError(429), { headers: { 'retry-after': '20' } });
+      vi.mocked(client.instances.search)
+        .mockRejectedValueOnce(errWithHeader)
+        .mockResolvedValue({ items: [] });
+
+      await retryService.searchAssets('x');
+
+      expect(mockSleep).toHaveBeenCalledWith(20_000);
+    });
+
+    it('propagates non-retryable errors without retrying', async () => {
+      const mockSleep = vi.fn().mockResolvedValue(undefined);
+      const retryService = new CdmApiService(client, makeTestRetryExecutor(mockSleep));
+
+      vi.mocked(client.instances.search).mockRejectedValue(makeError(404));
+
+      await expect(retryService.searchAssets('x')).rejects.toMatchObject({ status: 404 });
+      expect(client.instances.search).toHaveBeenCalledOnce();
+      expect(mockSleep).not.toHaveBeenCalled();
+    });
+
+    it('propagates the error after exhausting maxAttempts', async () => {
+      const mockSleep = vi.fn().mockResolvedValue(undefined);
+      const exhaustedExecutor = createRetryExecutor({
+        runner: { run: <T>(fn: () => Promise<T>) => fn() },
+        retryOptions: { maxAttempts: 2, baseDelayMs: 50, maxDelayMs: 1_000 },
+        policyDeps: { now: () => 0, random: () => 0.5, sleep: mockSleep },
+      });
+      const retryService = new CdmApiService(client, exhaustedExecutor);
+
+      vi.mocked(client.instances.search).mockRejectedValue(makeError(429));
+
+      await expect(retryService.searchAssets('x')).rejects.toMatchObject({ status: 429 });
+      expect(client.instances.search).toHaveBeenCalledTimes(2);
+      expect(mockSleep).toHaveBeenCalledOnce();
     });
   });
 });

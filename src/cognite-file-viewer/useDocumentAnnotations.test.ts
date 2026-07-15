@@ -1,6 +1,8 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { PASSTHROUGH_EXECUTOR } from '../shared/cdf/CdfTaskRunner';
+
 import type { AnnotationClient } from './useDocumentAnnotations';
 import {
   ANNOTATION_MAX_PAGES,
@@ -9,6 +11,10 @@ import {
   clearAnnotationCache,
   useDocumentAnnotations,
 } from './useDocumentAnnotations';
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
 
 function makeAnnotationClient(overrides: Partial<AnnotationClient> = {}): AnnotationClient {
   return {
@@ -47,6 +53,11 @@ function makeEdge(partial: {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Existing behavior — all tests pass PASSTHROUGH_EXECUTOR so they are
+// decoupled from retry timing and the global runner state.
+// ---------------------------------------------------------------------------
+
 describe('useDocumentAnnotations', () => {
   afterEach(() => {
     clearAnnotationCache();
@@ -56,7 +67,7 @@ describe('useDocumentAnnotations', () => {
   it('returns empty state when disabled or missing ids', () => {
     const client = makeAnnotationClient({ instances: { query: vi.fn() } });
     const { result } = renderHook(() =>
-      useDocumentAnnotations(client, undefined, 1, { enabled: true })
+      useDocumentAnnotations(client, undefined, 1, { enabled: true, executor: PASSTHROUGH_EXECUTOR })
     );
     expect(result.current.annotations).toEqual([]);
     expect(result.current.isLoading).toBe(false);
@@ -93,7 +104,7 @@ describe('useDocumentAnnotations', () => {
 
     const { result, rerender } = renderHook(
       ({ page }) =>
-        useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, page, { enabled: true }),
+        useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, page, { enabled: true, executor: PASSTHROUGH_EXECUTOR }),
       { initialProps: { page: 1 } }
     );
 
@@ -131,7 +142,7 @@ describe('useDocumentAnnotations', () => {
     const client = makeAnnotationClient({ instances: { query: mockQuery } });
 
     const { result } = renderHook(() =>
-      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
+      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true, executor: PASSTHROUGH_EXECUTOR })
     );
 
     await waitFor(() => expect(result.current.annotations.length).toBe(ANNOTATION_PAGE_SIZE + 1));
@@ -165,7 +176,7 @@ describe('useDocumentAnnotations', () => {
     const client = makeAnnotationClient({ project: 'p', instances: { query: mockQuery } });
 
     const { result } = renderHook(() =>
-      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
+      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true, executor: PASSTHROUGH_EXECUTOR })
     );
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
@@ -190,7 +201,7 @@ describe('useDocumentAnnotations', () => {
     const client = makeAnnotationClient({ project: 'p', instances: { query: mockQuery } });
 
     const { result } = renderHook(() =>
-      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
+      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true, executor: PASSTHROUGH_EXECUTOR })
     );
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
@@ -215,7 +226,7 @@ describe('useDocumentAnnotations', () => {
     const client = makeAnnotationClient({ project: 'p', instances: { query } });
 
     const { result } = renderHook(() =>
-      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
+      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true, executor: PASSTHROUGH_EXECUTOR })
     );
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
@@ -252,7 +263,7 @@ describe('useDocumentAnnotations', () => {
     const client = makeAnnotationClient({ project: 'p', instances: { query: mockQuery } });
 
     const { result } = renderHook(() =>
-      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
+      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true, executor: PASSTHROUGH_EXECUTOR })
     );
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
@@ -287,7 +298,7 @@ describe('useDocumentAnnotations', () => {
     const client = makeAnnotationClient({ project: 'p', instances: { query: mockQuery } });
 
     const { result } = renderHook(() =>
-      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
+      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true, executor: PASSTHROUGH_EXECUTOR })
     );
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
@@ -308,13 +319,13 @@ describe('useDocumentAnnotations', () => {
     const client = makeAnnotationClient({ instances: { query } });
 
     const first = renderHook(() =>
-      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
+      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true, executor: PASSTHROUGH_EXECUTOR })
     );
     await waitFor(() => expect(first.result.current.isLoading).toBe(false));
     first.unmount();
 
     const second = renderHook(() =>
-      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
+      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true, executor: PASSTHROUGH_EXECUTOR })
     );
     await waitFor(() => expect(second.result.current.annotations).toHaveLength(1));
     expect(query).toHaveBeenCalledTimes(1);
@@ -326,7 +337,7 @@ describe('useDocumentAnnotations', () => {
     });
 
     const { result } = renderHook(() =>
-      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
+      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true, executor: PASSTHROUGH_EXECUTOR })
     );
 
     await waitFor(() => expect(result.current.error?.message).toBe('query failed'));
@@ -350,7 +361,7 @@ describe('useDocumentAnnotations', () => {
     });
 
     const { result } = renderHook(() =>
-      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
+      useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true, executor: PASSTHROUGH_EXECUTOR })
     );
 
     await waitFor(() => expect(result.current.annotations).toHaveLength(5));
@@ -362,4 +373,6 @@ describe('useDocumentAnnotations', () => {
       'unknown',
     ]);
   });
+
+
 });

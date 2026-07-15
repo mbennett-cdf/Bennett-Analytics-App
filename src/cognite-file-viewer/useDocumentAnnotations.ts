@@ -6,6 +6,8 @@ import type {
   AnnotationResourceType,
   UseDocumentAnnotationsResult,
 } from './types';
+import { globalCdfRetryExecutor, type RetryExecutor } from '../shared/cdf/CdfTaskRunner';
+import { throwIfAborted } from '../shared/cdf/retryPolicy';
 
 /** Narrow client interface — only the capabilities this hook actually uses. */
 export interface AnnotationClient {
@@ -124,10 +126,17 @@ function mapEdgeToAnnotation(
 // Fetcher
 // ============================================================================
 
+/**
+ * Fetches all annotation pages.
+ * Each individual query call goes through `executor` so concurrency control
+ * and retry are applied per-request rather than per-loop.
+ */
 async function fetchAllAnnotations(
   client: AnnotationClient,
   space: string,
   externalId: string,
+  executor: RetryExecutor,
+  signal: AbortSignal,
 ): Promise<DocumentAnnotation[]> {
   const containerId = `${space}:${externalId}`;
   const propPath = `${DIAGRAM_ANNOTATION_VIEW}/${CDM_VERSION}`;
@@ -137,62 +146,68 @@ async function fetchAllAnnotations(
   let pageCount = 0;
 
   do {
-    const response = await client.instances.query({
-      with: {
-        files: {
-          nodes: {
-            filter: {
-              and: [
-                {
-                  equals: {
-                    property: ['node', 'externalId'],
-                    value: externalId,
+    throwIfAborted(signal);
+    // SDK v10.10 exposes query(params) only, so an active HTTP request cannot
+    // receive this signal; cancellation prevents queued retries and later pages.
+    const response = await executor.execute(
+      () => client.instances.query({
+        with: {
+          files: {
+            nodes: {
+              filter: {
+                and: [
+                  {
+                    equals: {
+                      property: ['node', 'externalId'],
+                      value: externalId,
+                    },
                   },
-                },
-                {
-                  equals: {
-                    property: ['node', 'space'],
-                    value: space,
+                  {
+                    equals: {
+                      property: ['node', 'space'],
+                      value: space,
+                    },
                   },
-                },
-              ],
-            },
-          },
-        },
-        annotations: {
-          edges: {
-            from: 'files',
-            direction: 'outwards',
-          },
-          limit: ANNOTATION_PAGE_SIZE,
-        },
-      },
-      select: {
-        annotations: {
-          sources: [
-            {
-              source: {
-                externalId: DIAGRAM_ANNOTATION_VIEW,
-                space: CDM_SPACE,
-                type: 'view' as const,
-                version: CDM_VERSION,
+                ],
               },
-              properties: [
-                'status',
-                'startNodeText',
-                'startNodeYMax',
-                'startNodeYMin',
-                'startNodeXMax',
-                'startNodeXMin',
-                'startNodePageNumber',
-              ],
             },
-          ],
-          limit: ANNOTATION_PAGE_SIZE,
+          },
+          annotations: {
+            edges: {
+              from: 'files',
+              direction: 'outwards',
+            },
+            limit: ANNOTATION_PAGE_SIZE,
+          },
         },
-      },
-      cursors: cursor ? { annotations: cursor } : undefined,
-    });
+        select: {
+          annotations: {
+            sources: [
+              {
+                source: {
+                  externalId: DIAGRAM_ANNOTATION_VIEW,
+                  space: CDM_SPACE,
+                  type: 'view' as const,
+                  version: CDM_VERSION,
+                },
+                properties: [
+                  'status',
+                  'startNodeText',
+                  'startNodeYMax',
+                  'startNodeYMin',
+                  'startNodeXMax',
+                  'startNodeXMin',
+                  'startNodePageNumber',
+                ],
+              },
+            ],
+            limit: ANNOTATION_PAGE_SIZE,
+          },
+        },
+        cursors: cursor ? { annotations: cursor } : undefined,
+      }),
+      signal,
+    );
     pageCount += 1;
 
     const edges = (response.items?.annotations ?? []).filter(
@@ -210,6 +225,7 @@ async function fetchAllAnnotations(
     cursor = response.nextCursor?.annotations;
   } while (cursor && pageCount < ANNOTATION_MAX_PAGES);
 
+  throwIfAborted(signal);
   return annotations;
 }
 
@@ -233,11 +249,18 @@ export function useDocumentAnnotations(
   client: AnnotationClient | undefined,
   instanceId: { space: string; externalId: string } | undefined,
   currentPage: number = 1,
-  options?: { enabled?: boolean },
+  options?: { enabled?: boolean; executor?: RetryExecutor },
 ): UseDocumentAnnotationsResult {
   const enabled = options?.enabled ?? true;
+  const executor = options?.executor ?? globalCdfRetryExecutor;
   const [state, setState] = useState<AnnotationState>(INITIAL_STATE);
   const cancelRef = useRef(0);
+  // Keep a ref to the current executor so it can be used inside the effect
+  // without appearing in the dependency array.  The executor is an
+  // implementation detail of *how* to fetch; changing it should not restart
+  // an in-flight request, only future requests.
+  const executorRef = useRef(executor);
+  executorRef.current = executor;
 
   const space = instanceId?.space;
   const extId = instanceId?.externalId;
@@ -250,6 +273,7 @@ export function useDocumentAnnotations(
     }
 
     const id = ++cancelRef.current;
+    const abortController = new AbortController();
     const cancelled = () => id !== cancelRef.current;
 
     const key = fileCacheKey(project, space, extId);
@@ -261,7 +285,7 @@ export function useDocumentAnnotations(
 
     setState((prev) => ({ ...prev, isLoading: true, error: null }));
 
-    fetchAllAnnotations(client, space, extId)
+    fetchAllAnnotations(client, space, extId, executorRef.current, abortController.signal)
       .then((data) => {
         if (cancelled()) return;
         annotationCache.set(key, { data, timestamp: Date.now() });
@@ -276,6 +300,10 @@ export function useDocumentAnnotations(
           error: err instanceof Error ? err : new Error(String(err)),
         });
       });
+    return () => {
+      abortController.abort();
+      cancelRef.current++;
+    };
   }, [client, project, space, extId, enabled]);
 
   const annotations = useMemo(

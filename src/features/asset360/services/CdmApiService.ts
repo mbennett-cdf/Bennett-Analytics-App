@@ -1,5 +1,7 @@
 import type { CogniteClient } from '@cognite/sdk';
 
+import { globalCdfRetryExecutor, type RetryExecutor } from '../../../shared/cdf/CdfTaskRunner';
+
 import type { CdmService } from './CdmService';
 import type { CdmAsset, CdmTimeSeries, CdmActivity, CdmFile, DataPoint, NodeRef } from './types';
 
@@ -115,19 +117,29 @@ const MAX_ITEMS = 1000;
 
 type ListParams = Parameters<CogniteClient['instances']['list']>[0];
 
+/**
+ * Fetches all nodes across pagination pages.
+ * Each individual page request goes through `executor` so that concurrency
+ * control and retry are applied per-request rather than per-loop.
+ * This avoids nested runner deadlocks that would arise from wrapping the
+ * whole loop in a single executor slot.
+ */
 async function fetchAllNodes(
   client: CogniteClient,
-  baseParams: Omit<ListParams, 'cursor' | 'limit'>
+  baseParams: Omit<ListParams, 'cursor' | 'limit'>,
+  executor: RetryExecutor,
 ): Promise<RawNode[]> {
   const collected: RawNode[] = [];
   let cursor: string | undefined;
 
   do {
-    const result = await client.instances.list({
-      ...baseParams,
-      limit: PAGE_SIZE,
-      cursor,
-    });
+    const result = await executor.execute(() =>
+      client.instances.list({
+        ...baseParams,
+        limit: PAGE_SIZE,
+        cursor,
+      }),
+    );
     collected.push(...(result.items as RawNode[]));
     cursor = result.nextCursor;
   } while (cursor && collected.length < MAX_ITEMS);
@@ -136,26 +148,37 @@ async function fetchAllNodes(
 }
 
 export class CdmApiService implements CdmService {
-  constructor(private readonly client: CogniteClient) {}
+  private readonly executor: RetryExecutor;
+
+  constructor(
+    private readonly client: CogniteClient,
+    executor: RetryExecutor = globalCdfRetryExecutor,
+  ) {
+    this.executor = executor;
+  }
 
   async searchAssets(query: string, limit = 25): Promise<CdmAsset[]> {
-    const result = await this.client.instances.search({
-      view: ASSET_VIEW,
-      query,
-      properties: ['name', 'description'],
-      filter: {
-        hasData: [{ type: 'view', space: 'cdf_cdm', externalId: 'CogniteAsset', version: 'v1' }],
-      },
-      limit,
-    });
+    const result = await this.executor.execute(() =>
+      this.client.instances.search({
+        view: ASSET_VIEW,
+        query,
+        properties: ['name', 'description'],
+        filter: {
+          hasData: [{ type: 'view', space: 'cdf_cdm', externalId: 'CogniteAsset', version: 'v1' }],
+        },
+        limit,
+      }),
+    );
     return result.items.map((node) => nodeToAsset(node as RawNode));
   }
 
   async getAsset(ref: NodeRef): Promise<CdmAsset | null> {
-    const result = await this.client.instances.retrieve({
-      items: [{ instanceType: 'node', externalId: ref.externalId, space: ref.space }],
-      sources: [{ source: ASSET_VIEW }],
-    });
+    const result = await this.executor.execute(() =>
+      this.client.instances.retrieve({
+        items: [{ instanceType: 'node', externalId: ref.externalId, space: ref.space }],
+        sources: [{ source: ASSET_VIEW }],
+      }),
+    );
     const node = result.items[0];
     if (!node) return null;
     return nodeToAsset(node as RawNode);
@@ -163,26 +186,32 @@ export class CdmApiService implements CdmService {
 
   async listTimeSeriesForAsset(ref: NodeRef): Promise<CdmTimeSeries[]> {
     const assetRef = { space: ref.space, externalId: ref.externalId };
-    const nodes = await fetchAllNodes(this.client, {
-      instanceType: 'node',
-      sources: [{ source: TS_VIEW }],
-      filter: {
-        and: [
-          { hasData: [{ type: 'view', space: 'cdf_cdm', externalId: 'CogniteTimeSeries', version: 'v1' }] },
-          { containsAny: { property: ['cdf_cdm', 'CogniteTimeSeries/v1', 'assets'], values: [assetRef] } },
-        ],
+    const nodes = await fetchAllNodes(
+      this.client,
+      {
+        instanceType: 'node',
+        sources: [{ source: TS_VIEW }],
+        filter: {
+          and: [
+            { hasData: [{ type: 'view', space: 'cdf_cdm', externalId: 'CogniteTimeSeries', version: 'v1' }] },
+            { containsAny: { property: ['cdf_cdm', 'CogniteTimeSeries/v1', 'assets'], values: [assetRef] } },
+          ],
+        },
       },
-    });
+      this.executor,
+    );
     return nodes.map(nodeToTimeSeries);
   }
 
   async getDatapoints(ref: NodeRef, startTime: string, endTime: string, limit = 1000): Promise<DataPoint[]> {
-    const response = await this.client.datapoints.retrieve({
-      items: [{ instanceId: { space: ref.space, externalId: ref.externalId } }],
-      start: startTime,
-      end: endTime,
-      limit,
-    });
+    const response = await this.executor.execute(() =>
+      this.client.datapoints.retrieve({
+        items: [{ instanceId: { space: ref.space, externalId: ref.externalId } }],
+        start: startTime,
+        end: endTime,
+        limit,
+      }),
+    );
     const ts = response[0];
     if (!ts?.datapoints) return [];
     return ts.datapoints
@@ -192,32 +221,40 @@ export class CdmApiService implements CdmService {
 
   async listActivitiesForAsset(ref: NodeRef): Promise<CdmActivity[]> {
     const assetRef = { space: ref.space, externalId: ref.externalId };
-    const nodes = await fetchAllNodes(this.client, {
-      instanceType: 'node',
-      sources: [{ source: ACTIVITY_VIEW }],
-      filter: {
-        and: [
-          { hasData: [{ type: 'view', space: 'cdf_cdm', externalId: 'CogniteActivity', version: 'v1' }] },
-          { containsAny: { property: ['cdf_cdm', 'CogniteActivity/v1', 'assets'], values: [assetRef] } },
-        ],
+    const nodes = await fetchAllNodes(
+      this.client,
+      {
+        instanceType: 'node',
+        sources: [{ source: ACTIVITY_VIEW }],
+        filter: {
+          and: [
+            { hasData: [{ type: 'view', space: 'cdf_cdm', externalId: 'CogniteActivity', version: 'v1' }] },
+            { containsAny: { property: ['cdf_cdm', 'CogniteActivity/v1', 'assets'], values: [assetRef] } },
+          ],
+        },
+        sort: [{ property: ['cdf_cdm', 'CogniteActivity/v1', 'startTime'], direction: 'descending', nullsFirst: false }],
       },
-      sort: [{ property: ['cdf_cdm', 'CogniteActivity/v1', 'startTime'], direction: 'descending', nullsFirst: false }],
-    });
+      this.executor,
+    );
     return nodes.map(nodeToActivity);
   }
 
   async listFilesForAsset(ref: NodeRef): Promise<CdmFile[]> {
     const assetRef = { space: ref.space, externalId: ref.externalId };
-    const nodes = await fetchAllNodes(this.client, {
-      instanceType: 'node',
-      sources: [{ source: FILE_VIEW }],
-      filter: {
-        and: [
-          { hasData: [{ type: 'view', space: 'cdf_cdm', externalId: 'CogniteFile', version: 'v1' }] },
-          { containsAny: { property: ['cdf_cdm', 'CogniteFile/v1', 'assets'], values: [assetRef] } },
-        ],
+    const nodes = await fetchAllNodes(
+      this.client,
+      {
+        instanceType: 'node',
+        sources: [{ source: FILE_VIEW }],
+        filter: {
+          and: [
+            { hasData: [{ type: 'view', space: 'cdf_cdm', externalId: 'CogniteFile', version: 'v1' }] },
+            { containsAny: { property: ['cdf_cdm', 'CogniteFile/v1', 'assets'], values: [assetRef] } },
+          ],
+        },
       },
-    });
+      this.executor,
+    );
     return nodes.map(nodeToFile);
   }
 }
