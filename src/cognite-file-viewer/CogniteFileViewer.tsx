@@ -1,5 +1,5 @@
 /* eslint-disable */
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
 type PageCallback = { originalWidth: number; originalHeight: number };
 import 'react-pdf/dist/Page/TextLayer.css';
@@ -11,6 +11,19 @@ import type { CogniteFileViewerProps } from './types';
 import { useDocumentAnnotations } from './useDocumentAnnotations';
 import { useFileResolver } from './useFileResolver';
 import { computeBaseWidth, useViewport } from './useViewport';
+
+// ============================================================================
+// Dependency injection context (enables test doubles without module mocking)
+// ============================================================================
+
+type FileViewerDeps = {
+  useAnnotations: typeof useDocumentAnnotations;
+};
+
+const defaultDeps: FileViewerDeps = { useAnnotations: useDocumentAnnotations };
+
+export type FileViewerContextType = FileViewerDeps;
+export const FileViewerContext = createContext<FileViewerContextType>(defaultDeps);
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
   'pdfjs-dist/build/pdf.worker.min.mjs',
@@ -331,7 +344,8 @@ function PdfRenderer(props: PdfRendererProps) {
   // -- Annotations --
   const annotationsEnabled = showAnnotations && instanceId !== undefined;
 
-  const { annotations } = useDocumentAnnotations(
+  const { useAnnotations } = useContext(FileViewerContext);
+  const { annotations } = useAnnotations(
     client,
     instanceId,
     currentPage,

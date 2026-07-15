@@ -1,12 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ComponentType, ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CdmService } from './services/CdmService';
 import type { CdmActivity, CdmAsset, CdmFile, CdmTimeSeries, DataPoint } from './services/types';
 import { Asset360StateProvider } from './state/Asset360StateProvider';
-import { Asset360ViewModelContext, useAsset360ViewModel } from './useAsset360ViewModel';
+import {
+  Asset360ViewModelContext,
+  SEARCH_DEBOUNCE_MS,
+  useAsset360ViewModel,
+} from './useAsset360ViewModel';
 
 const PUMP: CdmAsset = {
   space: 's',
@@ -89,7 +93,18 @@ describe('useAsset360ViewModel', () => {
   beforeEach(() => {
     service = makeMockService();
     vi.clearAllMocks();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
   });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function flushSearchDebounce() {
+    await act(async () => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+    });
+  }
 
   it('returns empty search results when query is blank', () => {
     const { result } = renderHook(() => useAsset360ViewModel(), { wrapper: makeWrapper(service) });
@@ -97,14 +112,31 @@ describe('useAsset360ViewModel', () => {
     expect(result.current.isSearching).toBe(false);
   });
 
-  it('searches assets when query is set', async () => {
+  it('searches assets only after debounce settles', async () => {
     const { result } = renderHook(() => useAsset360ViewModel(), { wrapper: makeWrapper(service) });
 
     act(() => result.current.setQuery('pump'));
+    expect(service.searchAssets).not.toHaveBeenCalled();
 
+    await flushSearchDebounce();
     await waitFor(() => expect(result.current.isSearching).toBe(false));
+    expect(service.searchAssets).toHaveBeenCalledTimes(1);
     expect(service.searchAssets).toHaveBeenCalledWith('pump');
     expect(result.current.searchResults).toEqual([PUMP]);
+  });
+
+  it('coalesces rapid keystrokes into a single search', async () => {
+    const { result } = renderHook(() => useAsset360ViewModel(), { wrapper: makeWrapper(service) });
+
+    act(() => result.current.setQuery('p'));
+    act(() => result.current.setQuery('pu'));
+    act(() => result.current.setQuery('pump'));
+    expect(service.searchAssets).not.toHaveBeenCalled();
+
+    await flushSearchDebounce();
+    await waitFor(() => expect(result.current.searchResults).toEqual([PUMP]));
+    expect(service.searchAssets).toHaveBeenCalledTimes(1);
+    expect(service.searchAssets).toHaveBeenCalledWith('pump');
   });
 
   it('surfaces a search error', async () => {
@@ -112,6 +144,7 @@ describe('useAsset360ViewModel', () => {
     const { result } = renderHook(() => useAsset360ViewModel(), { wrapper: makeWrapper(service) });
 
     act(() => result.current.setQuery('pump'));
+    await flushSearchDebounce();
 
     await waitFor(() => expect(result.current.searchError).toMatch(/Search failed/));
   });

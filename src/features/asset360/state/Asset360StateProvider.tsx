@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import type { NodeRef } from '../services/types';
@@ -58,9 +58,18 @@ interface Asset360StateProviderProps {
 
 export function Asset360StateProvider({ initialState, onStateChange, children }: Asset360StateProviderProps) {
   const [state, setLocalState] = useState<Asset360State>(() => parseState(initialState));
+  const seededRef = useRef(initialState !== undefined);
+
+  useEffect(() => {
+    if (!seededRef.current && initialState !== undefined) {
+      seededRef.current = true;
+      setLocalState(parseState(initialState));
+    }
+  }, [initialState]);
 
   const setState = useCallback(
     (next: Asset360State) => {
+      seededRef.current = true;
       setLocalState(next);
       onStateChange?.(JSON.stringify(next));
     },

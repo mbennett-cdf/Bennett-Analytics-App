@@ -6,6 +6,16 @@ import type {
   AnnotationResourceType,
   UseDocumentAnnotationsResult,
 } from './types';
+import { globalCdfRetryExecutor, type RetryExecutor } from '../shared/cdf/CdfTaskRunner';
+import { throwIfAborted } from '../shared/cdf/retryPolicy';
+
+/** Narrow client interface — only the capabilities this hook actually uses. */
+export interface AnnotationClient {
+  project: string;
+  instances: {
+    query: CogniteClient['instances']['query'];
+  };
+}
 
 // ============================================================================
 // CDM constants
@@ -14,10 +24,13 @@ import type {
 const CDM_SPACE = 'cdf_cdm';
 const CDM_VERSION = 'v1';
 const DIAGRAM_ANNOTATION_VIEW = 'CogniteDiagramAnnotation';
-const QUERY_LIMIT = 10_000;
+
+export const ANNOTATION_PAGE_SIZE = 1_000;
+export const ANNOTATION_TOTAL_CAP = 10_000;
+export const ANNOTATION_MAX_PAGES = 20;
 
 // ============================================================================
-// Cache — stores ALL annotations for a file, filtered by page at read time
+// Cache
 // ============================================================================
 
 const STALE_TIME = 5 * 60 * 1000; // 5 minutes
@@ -77,120 +90,143 @@ function getResourceType(annotationType: string): AnnotationResourceType {
   return 'unknown';
 }
 
+function mapEdgeToAnnotation(
+  edge: EdgeDefinition,
+  containerId: string,
+  propPath: string,
+): DocumentAnnotation | undefined {
+  const props: CdmAnnotationProps | undefined =
+    edge.properties?.[CDM_SPACE]?.[propPath];
+  if (!props || props.status === 'Rejected') return undefined;
+
+  const xMin = Number(props.startNodeXMin ?? 0);
+  const xMax = Number(props.startNodeXMax ?? 0);
+  const yMin = Number(props.startNodeYMin ?? 0);
+  const yMax = Number(props.startNodeYMax ?? 0);
+  const annotationType =
+    edge.type?.externalId ?? 'diagrams.AssetLink';
+
+  return {
+    id: `${containerId}-${edge.space}-${edge.externalId}`,
+    x: Math.min(xMin, xMax),
+    y: Math.min(yMin, yMax),
+    width: Math.abs(xMax - xMin),
+    height: Math.abs(yMax - yMin),
+    page: Number(props.startNodePageNumber ?? 1),
+    resourceType: getResourceType(annotationType),
+    linkedResource: edge.endNode
+      ? { space: edge.endNode.space, externalId: edge.endNode.externalId }
+      : undefined,
+    text: props.startNodeText ?? undefined,
+    annotationType,
+  };
+}
+
 // ============================================================================
-// Fetcher — fetches ALL annotations for a file (not per-page)
+// Fetcher
 // ============================================================================
 
+/**
+ * Fetches all annotation pages.
+ * Each individual query call goes through `executor` so concurrency control
+ * and retry are applied per-request rather than per-loop.
+ */
 async function fetchAllAnnotations(
-  client: CogniteClient,
+  client: AnnotationClient,
   space: string,
   externalId: string,
+  executor: RetryExecutor,
+  signal: AbortSignal,
 ): Promise<DocumentAnnotation[]> {
   const containerId = `${space}:${externalId}`;
   const propPath = `${DIAGRAM_ANNOTATION_VIEW}/${CDM_VERSION}`;
 
-  const allEdges: EdgeDefinition[] = [];
+  const annotations: DocumentAnnotation[] = [];
   let cursor: string | undefined;
+  let pageCount = 0;
 
   do {
-    const response = await client.instances.query({
-      with: {
-        files: {
-          nodes: {
-            filter: {
-              and: [
-                {
-                  equals: {
-                    property: ['node', 'externalId'],
-                    value: externalId,
+    throwIfAborted(signal);
+    // SDK v10.10 exposes query(params) only, so an active HTTP request cannot
+    // receive this signal; cancellation prevents queued retries and later pages.
+    const response = await executor.execute(
+      () => client.instances.query({
+        with: {
+          files: {
+            nodes: {
+              filter: {
+                and: [
+                  {
+                    equals: {
+                      property: ['node', 'externalId'],
+                      value: externalId,
+                    },
                   },
-                },
-                {
-                  equals: {
-                    property: ['node', 'space'],
-                    value: space,
+                  {
+                    equals: {
+                      property: ['node', 'space'],
+                      value: space,
+                    },
                   },
-                },
-              ],
-            },
-          },
-        },
-        annotations: {
-          edges: {
-            from: 'files',
-            direction: 'outwards',
-          },
-          limit: QUERY_LIMIT,
-        },
-      },
-      select: {
-        annotations: {
-          sources: [
-            {
-              source: {
-                externalId: DIAGRAM_ANNOTATION_VIEW,
-                space: CDM_SPACE,
-                type: 'view' as const,
-                version: CDM_VERSION,
+                ],
               },
-              properties: [
-                'status',
-                'startNodeText',
-                'startNodeYMax',
-                'startNodeYMin',
-                'startNodeXMax',
-                'startNodeXMin',
-                'startNodePageNumber',
-              ],
             },
-          ],
-          limit: QUERY_LIMIT,
+          },
+          annotations: {
+            edges: {
+              from: 'files',
+              direction: 'outwards',
+            },
+            limit: ANNOTATION_PAGE_SIZE,
+          },
         },
-      },
-      cursors: cursor ? { annotations: cursor } : undefined,
-    });
+        select: {
+          annotations: {
+            sources: [
+              {
+                source: {
+                  externalId: DIAGRAM_ANNOTATION_VIEW,
+                  space: CDM_SPACE,
+                  type: 'view' as const,
+                  version: CDM_VERSION,
+                },
+                properties: [
+                  'status',
+                  'startNodeText',
+                  'startNodeYMax',
+                  'startNodeYMin',
+                  'startNodeXMax',
+                  'startNodeXMin',
+                  'startNodePageNumber',
+                ],
+              },
+            ],
+            limit: ANNOTATION_PAGE_SIZE,
+          },
+        },
+        cursors: cursor ? { annotations: cursor } : undefined,
+      }),
+      signal,
+    );
+    pageCount += 1;
 
     const edges = (response.items?.annotations ?? []).filter(
       (a) => a.instanceType === 'edge',
     );
-    allEdges.push(...edges);
+    const mappedAnnotations = edges.flatMap((edge) => {
+      const annotation = mapEdgeToAnnotation(edge, containerId, propPath);
+      return annotation ? [annotation] : [];
+    });
+    const remaining = ANNOTATION_TOTAL_CAP - annotations.length;
+    annotations.push(...mappedAnnotations.slice(0, remaining));
 
-    cursor =
-      edges.length < QUERY_LIMIT
-        ? undefined
-        : response.nextCursor?.annotations;
-  } while (cursor);
+    if (annotations.length >= ANNOTATION_TOTAL_CAP) break;
 
-  return allEdges.flatMap((edge) => {
-    const props: CdmAnnotationProps | undefined =
-      edge.properties?.[CDM_SPACE]?.[propPath];
-    if (!props) return [];
-    if (props.status === 'Rejected') return [];
+    cursor = response.nextCursor?.annotations;
+  } while (cursor && pageCount < ANNOTATION_MAX_PAGES);
 
-    const xMin = Number(props.startNodeXMin ?? 0);
-    const xMax = Number(props.startNodeXMax ?? 0);
-    const yMin = Number(props.startNodeYMin ?? 0);
-    const yMax = Number(props.startNodeYMax ?? 0);
-
-    const annotationType =
-      edge.type?.externalId ?? 'diagrams.AssetLink';
-
-    const annotation: DocumentAnnotation = {
-      id: `${containerId}-${edge.space}-${edge.externalId}`,
-      x: Math.min(xMin, xMax),
-      y: Math.min(yMin, yMax),
-      width: Math.abs(xMax - xMin),
-      height: Math.abs(yMax - yMin),
-      page: Number(props.startNodePageNumber ?? 1),
-      resourceType: getResourceType(annotationType),
-      linkedResource: edge.endNode
-        ? { space: edge.endNode.space, externalId: edge.endNode.externalId }
-        : undefined,
-      text: props.startNodeText ?? undefined,
-      annotationType,
-    };
-    return [annotation];
-  });
+  throwIfAborted(signal);
+  return annotations;
 }
 
 // ============================================================================
@@ -210,20 +246,26 @@ const INITIAL_STATE: AnnotationState = {
 };
 
 export function useDocumentAnnotations(
-  client: CogniteClient | undefined,
+  client: AnnotationClient | undefined,
   instanceId: { space: string; externalId: string } | undefined,
   currentPage: number = 1,
-  options?: { enabled?: boolean },
+  options?: { enabled?: boolean; executor?: RetryExecutor },
 ): UseDocumentAnnotationsResult {
   const enabled = options?.enabled ?? true;
+  const executor = options?.executor ?? globalCdfRetryExecutor;
   const [state, setState] = useState<AnnotationState>(INITIAL_STATE);
   const cancelRef = useRef(0);
+  // Keep a ref to the current executor so it can be used inside the effect
+  // without appearing in the dependency array.  The executor is an
+  // implementation detail of *how* to fetch; changing it should not restart
+  // an in-flight request, only future requests.
+  const executorRef = useRef(executor);
+  executorRef.current = executor;
 
   const space = instanceId?.space;
   const extId = instanceId?.externalId;
   const project = client?.project;
 
-  // Fetch all annotations for the file (not per-page)
   useEffect(() => {
     if (!enabled || !client || !space || !extId || !project) {
       setState(INITIAL_STATE);
@@ -231,6 +273,7 @@ export function useDocumentAnnotations(
     }
 
     const id = ++cancelRef.current;
+    const abortController = new AbortController();
     const cancelled = () => id !== cancelRef.current;
 
     const key = fileCacheKey(project, space, extId);
@@ -242,7 +285,7 @@ export function useDocumentAnnotations(
 
     setState((prev) => ({ ...prev, isLoading: true, error: null }));
 
-    fetchAllAnnotations(client, space, extId)
+    fetchAllAnnotations(client, space, extId, executorRef.current, abortController.signal)
       .then((data) => {
         if (cancelled()) return;
         annotationCache.set(key, { data, timestamp: Date.now() });
@@ -257,9 +300,12 @@ export function useDocumentAnnotations(
           error: err instanceof Error ? err : new Error(String(err)),
         });
       });
+    return () => {
+      abortController.abort();
+      cancelRef.current++;
+    };
   }, [client, project, space, extId, enabled]);
 
-  // Filter by current page (cheap client-side filter on cached data)
   const annotations = useMemo(
     () => state.allAnnotations.filter((a) => a.page === currentPage),
     [state.allAnnotations, currentPage],

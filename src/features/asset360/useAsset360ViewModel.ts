@@ -2,6 +2,8 @@ import type { CogniteClient } from '@cognite/sdk';
 import { useQuery } from '@tanstack/react-query';
 import { createContext, useCallback, useContext } from 'react';
 
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+
 import { CdmApiService } from './services/CdmApiService';
 import type { CdmService } from './services/CdmService';
 import type { CdmAsset, CdmFile, CdmTimeSeries, CdmActivity, DataPoint, NodeRef } from './services/types';
@@ -54,6 +56,7 @@ const defaultDeps: ViewModelDeps = {
 export const Asset360ViewModelContext = createContext<ViewModelDeps>(defaultDeps);
 
 const DATAPOINTS_WINDOW = '7d-ago';
+export const SEARCH_DEBOUNCE_MS = 300;
 
 export function useAsset360ViewModel(): Asset360ViewModel {
   const { useCdmService } = useContext(Asset360ViewModelContext);
@@ -87,7 +90,10 @@ export function useAsset360ViewModel(): Asset360ViewModel {
     [state, setState]
   );
 
-  const searchKey = query.trim().length > 0 ? query.trim() : null;
+  const trimmedQuery = query.trim();
+  const debouncedQuery = useDebouncedValue(trimmedQuery, SEARCH_DEBOUNCE_MS);
+  const searchKey = debouncedQuery.length > 0 ? debouncedQuery : null;
+  const isDebouncingSearch = trimmedQuery.length > 0 && trimmedQuery !== debouncedQuery;
 
   const searchQuery = useQuery({
     queryKey: ['cdm', 'search', searchKey],
@@ -131,7 +137,7 @@ export function useAsset360ViewModel(): Asset360ViewModel {
     selectAssetFromSearch,
 
     searchResults: searchQuery.data ?? [],
-    isSearching: searchQuery.isFetching,
+    isSearching: isDebouncingSearch || searchQuery.isFetching,
     searchError: searchQuery.error ? String(searchQuery.error) : null,
 
     selectedAsset,
