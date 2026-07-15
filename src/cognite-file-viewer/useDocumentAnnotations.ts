@@ -7,6 +7,14 @@ import type {
   UseDocumentAnnotationsResult,
 } from './types';
 
+/** Narrow client interface — only the capabilities this hook actually uses. */
+export interface AnnotationClient {
+  project: string;
+  instances: {
+    query: CogniteClient['instances']['query'];
+  };
+}
+
 // ============================================================================
 // CDM constants
 // ============================================================================
@@ -117,7 +125,7 @@ function mapEdgeToAnnotation(
 // ============================================================================
 
 async function fetchAllAnnotations(
-  client: CogniteClient,
+  client: AnnotationClient,
   space: string,
   externalId: string,
 ): Promise<DocumentAnnotation[]> {
@@ -222,7 +230,7 @@ const INITIAL_STATE: AnnotationState = {
 };
 
 export function useDocumentAnnotations(
-  client: CogniteClient | undefined,
+  client: AnnotationClient | undefined,
   instanceId: { space: string; externalId: string } | undefined,
   currentPage: number = 1,
   options?: { enabled?: boolean },

@@ -1,9 +1,23 @@
-import type { CogniteClient } from '@cognite/sdk';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as fileResolution from './fileResolution';
+import type { FileResolverClient } from './useFileResolver';
 import { useFileResolver } from './useFileResolver';
+
+function makeFileResolverClient(overrides: Partial<FileResolverClient> = {}): FileResolverClient {
+  return {
+    project: 'publicdatacdm',
+    post: vi.fn<FileResolverClient['post']>(),
+    documents: {
+      preview: {
+        pdfTemporaryLink: vi.fn<FileResolverClient['documents']['preview']['pdfTemporaryLink']>(),
+      },
+    },
+    files: { retrieve: vi.fn<FileResolverClient['files']['retrieve']>() },
+    ...overrides,
+  };
+}
 
 describe('useFileResolver', () => {
   beforeEach(() => {
@@ -44,12 +58,13 @@ describe('useFileResolver', () => {
   });
 
   it('resolves internalId via files.retrieve + download config', async () => {
+    // vi.spyOn patches the exported function so the hook uses the stub without
+    // needing to inject resolveFileDownloadConfig as a separate dep.
     const resolveSpy = vi.spyOn(fileResolution, 'resolveFileDownloadConfig').mockResolvedValue({
       url: 'https://cdn.example/out.pdf',
       mimeType: 'application/pdf',
     });
-    const client = {
-      project: 'publicdatacdm',
+    const client = makeFileResolverClient({
       files: {
         retrieve: vi.fn().mockResolvedValue([
           {
@@ -60,7 +75,7 @@ describe('useFileResolver', () => {
           },
         ]),
       },
-    } as unknown as CogniteClient;
+    });
 
     const { result } = renderHook(() => useFileResolver({ type: 'internalId', id: 42 }, client));
 
@@ -76,12 +91,11 @@ describe('useFileResolver', () => {
       url: 'https://cdn.example/out.pdf',
       mimeType: 'application/pdf',
     });
-    const client = {
-      project: 'publicdatacdm',
+    const client = makeFileResolverClient({
       files: {
         retrieve: vi.fn().mockResolvedValue([{ id: 9, name: 'out.pdf', mimeType: 'application/pdf' }]),
       },
-    } as unknown as CogniteClient;
+    });
 
     const { result } = renderHook(() =>
       useFileResolver({ type: 'instanceId', space: 's', externalId: 'FILE-9' }, client)
@@ -95,12 +109,11 @@ describe('useFileResolver', () => {
   });
 
   it('surfaces retrieve failures', async () => {
-    const client = {
-      project: 'publicdatacdm',
+    const client = makeFileResolverClient({
       files: {
         retrieve: vi.fn().mockRejectedValue(new Error('boom')),
       },
-    } as unknown as CogniteClient;
+    });
 
     const { result } = renderHook(() => useFileResolver({ type: 'internalId', id: 1 }, client));
 
@@ -112,8 +125,7 @@ describe('useFileResolver', () => {
     const first = new Promise((resolve) => {
       resolveFirst = resolve;
     });
-    const client = {
-      project: 'publicdatacdm',
+    const client = makeFileResolverClient({
       files: {
         retrieve: vi
           .fn()
@@ -122,7 +134,7 @@ describe('useFileResolver', () => {
             { id: 2, name: 'b.pdf', mimeType: 'application/pdf', instanceId: { space: 's', externalId: 'B' } },
           ]),
       },
-    } as unknown as CogniteClient;
+    });
     vi.spyOn(fileResolution, 'resolveFileDownloadConfig').mockResolvedValue({
       url: 'https://cdn.example/b.pdf',
       mimeType: 'application/pdf',

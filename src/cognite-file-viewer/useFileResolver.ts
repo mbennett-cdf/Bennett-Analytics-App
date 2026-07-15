@@ -3,7 +3,19 @@ import { useState, useEffect, useRef } from 'react';
 import type { CogniteClient } from '@cognite/sdk';
 import type { FileSource, UseFileResolverResult } from './types';
 import { inferMimeTypeFromUrl } from './mimeTypes';
+import type { FileResolutionClient } from './fileResolution';
 import { resolveFileDownloadConfig } from './fileResolution';
+
+/**
+ * Narrow client interface — only the capabilities this hook uses directly.
+ * Extends {@link FileResolutionClient} because the client is forwarded to
+ * `resolveFileDownloadConfig` after the file metadata is fetched.
+ */
+export interface FileResolverClient extends FileResolutionClient {
+  files: {
+    retrieve: CogniteClient['files']['retrieve'];
+  };
+}
 
 // ============================================================================
 // Helpers
@@ -38,7 +50,7 @@ const INITIAL: UseFileResolverResult = {
  */
 export function useFileResolver(
   source: FileSource,
-  client?: CogniteClient,
+  client?: FileResolverClient,
 ): UseFileResolverResult {
   const [result, setResult] = useState<UseFileResolverResult>(INITIAL);
   const sourceKey = getSourceKey(source);

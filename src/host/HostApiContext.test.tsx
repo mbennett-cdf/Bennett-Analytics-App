@@ -13,7 +13,7 @@ describe('HostApiContext', () => {
   });
 
   it('exposes the host api to children', () => {
-    const api = { getProject: vi.fn() } as unknown as HostAppAPI;
+    const api = { getProject: vi.fn() } as Partial<HostAppAPI> as HostAppAPI;
     function Child() {
       const host = useHostApi();
       return <div>{host ? 'has-api' : 'missing'}</div>;

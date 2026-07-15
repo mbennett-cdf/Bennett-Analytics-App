@@ -1,7 +1,7 @@
-import type { CogniteClient } from '@cognite/sdk';
 import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { AnnotationClient } from './useDocumentAnnotations';
 import {
   ANNOTATION_MAX_PAGES,
   ANNOTATION_PAGE_SIZE,
@@ -9,6 +9,14 @@ import {
   clearAnnotationCache,
   useDocumentAnnotations,
 } from './useDocumentAnnotations';
+
+function makeAnnotationClient(overrides: Partial<AnnotationClient> = {}): AnnotationClient {
+  return {
+    project: 'publicdatacdm',
+    instances: { query: vi.fn<AnnotationClient['instances']['query']>() },
+    ...overrides,
+  };
+}
 
 function makeEdge(partial: {
   externalId: string;
@@ -46,7 +54,7 @@ describe('useDocumentAnnotations', () => {
   });
 
   it('returns empty state when disabled or missing ids', () => {
-    const client = { project: 'p', instances: { query: vi.fn() } } as unknown as CogniteClient;
+    const client = makeAnnotationClient({ instances: { query: vi.fn() } });
     const { result } = renderHook(() =>
       useDocumentAnnotations(client, undefined, 1, { enabled: true })
     );
@@ -56,7 +64,7 @@ describe('useDocumentAnnotations', () => {
   });
 
   it('fetches, maps, and filters annotations by page', async () => {
-    const client = {
+    const client = makeAnnotationClient({
       project: 'publicdatacdm',
       instances: {
         query: vi.fn().mockResolvedValue({
@@ -81,7 +89,7 @@ describe('useDocumentAnnotations', () => {
           },
         }),
       },
-    } as unknown as CogniteClient;
+    });
 
     const { result, rerender } = renderHook(
       ({ page }) =>
@@ -105,26 +113,22 @@ describe('useDocumentAnnotations', () => {
   });
 
   it('paginates while nextCursor is present', async () => {
-    const client = {
-      project: 'publicdatacdm',
-      instances: {
-        query: vi
-          .fn()
-          .mockResolvedValueOnce({
-            items: {
-              annotations: Array.from({ length: ANNOTATION_PAGE_SIZE }, (_, i) =>
-                makeEdge({ externalId: `e-${i}`, props: { startNodePageNumber: 1 } })
-              ),
-            },
-            nextCursor: { annotations: 'cursor-2' },
-          })
-          .mockResolvedValueOnce({
-            items: {
-              annotations: [makeEdge({ externalId: 'last', props: { startNodePageNumber: 1 } })],
-            },
-          }),
-      },
-    } as unknown as CogniteClient;
+    const mockQuery = vi
+      .fn()
+      .mockResolvedValueOnce({
+        items: {
+          annotations: Array.from({ length: ANNOTATION_PAGE_SIZE }, (_, i) =>
+            makeEdge({ externalId: `e-${i}`, props: { startNodePageNumber: 1 } })
+          ),
+        },
+        nextCursor: { annotations: 'cursor-2' },
+      })
+      .mockResolvedValueOnce({
+        items: {
+          annotations: [makeEdge({ externalId: 'last', props: { startNodePageNumber: 1 } })],
+        },
+      });
+    const client = makeAnnotationClient({ instances: { query: mockQuery } });
 
     const { result } = renderHook(() =>
       useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
@@ -158,7 +162,7 @@ describe('useDocumentAnnotations', () => {
         nextCursor: { annotations: 'repeating-cursor' },
       })
     );
-    const client = { project: 'p', instances: { query: mockQuery } } as unknown as CogniteClient;
+    const client = makeAnnotationClient({ project: 'p', instances: { query: mockQuery } });
 
     const { result } = renderHook(() =>
       useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
@@ -183,7 +187,7 @@ describe('useDocumentAnnotations', () => {
       });
     }
 
-    const client = { project: 'p', instances: { query: mockQuery } } as unknown as CogniteClient;
+    const client = makeAnnotationClient({ project: 'p', instances: { query: mockQuery } });
 
     const { result } = renderHook(() =>
       useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
@@ -208,7 +212,7 @@ describe('useDocumentAnnotations', () => {
     const query = vi.fn().mockResolvedValue({
       items: { annotations: [...rejected, unmappable, ...useful] },
     });
-    const client = { project: 'p', instances: { query } } as unknown as CogniteClient;
+    const client = makeAnnotationClient({ project: 'p', instances: { query } });
 
     const { result } = renderHook(() =>
       useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
@@ -245,7 +249,7 @@ describe('useDocumentAnnotations', () => {
       });
     }
 
-    const client = { project: 'p', instances: { query: mockQuery } } as unknown as CogniteClient;
+    const client = makeAnnotationClient({ project: 'p', instances: { query: mockQuery } });
 
     const { result } = renderHook(() =>
       useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
@@ -280,7 +284,7 @@ describe('useDocumentAnnotations', () => {
       nextCursor: { annotations: 'should-never-follow' },
     });
 
-    const client = { project: 'p', instances: { query: mockQuery } } as unknown as CogniteClient;
+    const client = makeAnnotationClient({ project: 'p', instances: { query: mockQuery } });
 
     const { result } = renderHook(() =>
       useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
@@ -301,7 +305,7 @@ describe('useDocumentAnnotations', () => {
     const query = vi.fn().mockResolvedValue({
       items: { annotations: [makeEdge({ externalId: 'e1' })] },
     });
-    const client = { project: 'publicdatacdm', instances: { query } } as unknown as CogniteClient;
+    const client = makeAnnotationClient({ instances: { query } });
 
     const first = renderHook(() =>
       useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
@@ -317,10 +321,9 @@ describe('useDocumentAnnotations', () => {
   });
 
   it('surfaces fetch errors', async () => {
-    const client = {
-      project: 'publicdatacdm',
+    const client = makeAnnotationClient({
       instances: { query: vi.fn().mockRejectedValue(new Error('query failed')) },
-    } as unknown as CogniteClient;
+    });
 
     const { result } = renderHook(() =>
       useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })
@@ -330,8 +333,7 @@ describe('useDocumentAnnotations', () => {
   });
 
   it('maps resource types from annotation type ids', async () => {
-    const client = {
-      project: 'publicdatacdm',
+    const client = makeAnnotationClient({
       instances: {
         query: vi.fn().mockResolvedValue({
           items: {
@@ -345,7 +347,7 @@ describe('useDocumentAnnotations', () => {
           },
         }),
       },
-    } as unknown as CogniteClient;
+    });
 
     const { result } = renderHook(() =>
       useDocumentAnnotations(client, { space: 's', externalId: 'FILE-1' }, 1, { enabled: true })

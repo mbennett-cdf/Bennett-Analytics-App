@@ -11,8 +11,8 @@ class FakeResizeObserver {
   }
   observe(target: Element) {
     this.callback(
-      [{ target, contentRect: { width: 400, height: 300 } } as unknown as ResizeObserverEntry],
-      this as unknown as ResizeObserver
+      [{ target, contentRect: { width: 400, height: 300 } } as Partial<ResizeObserverEntry> as ResizeObserverEntry],
+      this as Partial<ResizeObserver> as ResizeObserver
     );
   }
   unobserve() {}
@@ -109,7 +109,7 @@ describe('useViewport', () => {
           clientX: 100,
           clientY: 100,
           preventDefault: vi.fn(),
-        } as unknown as WheelEvent
+        } as Partial<WheelEvent> as WheelEvent
       );
     });
     expect(result.current.currentZoom).toBeGreaterThan(1);
@@ -124,7 +124,7 @@ describe('useViewport', () => {
         clientX: 10,
         clientY: 20,
         preventDefault: vi.fn(),
-      } as unknown as ReactMouseEvent);
+      } as Partial<ReactMouseEvent> as ReactMouseEvent);
     });
     expect(result.current.cursor).toBe('grabbing');
 

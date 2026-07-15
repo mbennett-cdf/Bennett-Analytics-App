@@ -1,9 +1,14 @@
 import { render, screen, waitFor } from '@testing-library/react';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CogniteFileViewer } from './CogniteFileViewer';
+import { CogniteFileViewer, FileViewerContext } from './CogniteFileViewer';
+import type { UseDocumentAnnotationsResult } from './types';
 
+// react-pdf uses pdfjs-dist with a web-worker URL (import.meta.url) and
+// browser-specific rendering APIs (canvas, fonts) that are unavailable in
+// jsdom. Stubbing with vi.mock is the only practical option short of shipping
+// a full headless-chrome environment.
 vi.mock('react-pdf', () => ({
   pdfjs: { GlobalWorkerOptions: { workerSrc: '' } },
   Document: ({
@@ -26,9 +31,15 @@ vi.mock('react-pdf', () => ({
   Page: ({ pageNumber }: { pageNumber: number }) => <div data-testid={`pdf-page-${pageNumber}`} />,
 }));
 
-vi.mock('./useDocumentAnnotations', () => ({
-  useDocumentAnnotations: () => ({ annotations: [], isLoading: false, error: null }),
-}));
+const EMPTY_ANNOTATIONS: UseDocumentAnnotationsResult = { annotations: [], isLoading: false, error: null };
+
+function withStubAnnotations(children: ReactNode) {
+  return (
+    <FileViewerContext.Provider value={{ useAnnotations: () => EMPTY_ANNOTATIONS }}>
+      {children}
+    </FileViewerContext.Provider>
+  );
+}
 
 describe('CogniteFileViewer', () => {
   beforeEach(() => {
@@ -45,7 +56,9 @@ describe('CogniteFileViewer', () => {
     } as Response);
 
     render(
-      <CogniteFileViewer source={{ type: 'url', url: 'https://cdn.example/a.txt', mimeType: 'text/plain' }} />
+      withStubAnnotations(
+        <CogniteFileViewer source={{ type: 'url', url: 'https://cdn.example/a.txt', mimeType: 'text/plain' }} />
+      )
     );
 
     await waitFor(() => expect(screen.getByText('hello world')).toBeInTheDocument());
@@ -58,7 +71,9 @@ describe('CogniteFileViewer', () => {
     } as Response);
 
     render(
-      <CogniteFileViewer source={{ type: 'url', url: 'https://cdn.example/a.txt', mimeType: 'text/plain' }} />
+      withStubAnnotations(
+        <CogniteFileViewer source={{ type: 'url', url: 'https://cdn.example/a.txt', mimeType: 'text/plain' }} />
+      )
     );
 
     await waitFor(() =>
@@ -68,9 +83,11 @@ describe('CogniteFileViewer', () => {
 
   it('shows unsupported message for unknown mime types', async () => {
     render(
-      <CogniteFileViewer
-        source={{ type: 'url', url: 'https://cdn.example/a.bin', mimeType: 'application/octet-stream' }}
-      />
+      withStubAnnotations(
+        <CogniteFileViewer
+          source={{ type: 'url', url: 'https://cdn.example/a.bin', mimeType: 'application/octet-stream' }}
+        />
+      )
     );
 
     await waitFor(() =>
@@ -80,10 +97,12 @@ describe('CogniteFileViewer', () => {
 
   it('uses custom unsupported renderer', async () => {
     render(
-      <CogniteFileViewer
-        source={{ type: 'url', url: 'https://cdn.example/a.bin', mimeType: 'application/octet-stream' }}
-        renderUnsupported={(mime) => <div>Nope:{mime}</div>}
-      />
+      withStubAnnotations(
+        <CogniteFileViewer
+          source={{ type: 'url', url: 'https://cdn.example/a.bin', mimeType: 'application/octet-stream' }}
+          renderUnsupported={(mime) => <div>Nope:{mime}</div>}
+        />
+      )
     );
 
     await waitFor(() => expect(screen.getByText('Nope:application/octet-stream')).toBeInTheDocument());
@@ -91,7 +110,9 @@ describe('CogniteFileViewer', () => {
 
   it('renders pdf document for pdf urls', async () => {
     render(
-      <CogniteFileViewer source={{ type: 'url', url: 'https://cdn.example/a.pdf', mimeType: 'application/pdf' }} />
+      withStubAnnotations(
+        <CogniteFileViewer source={{ type: 'url', url: 'https://cdn.example/a.pdf', mimeType: 'application/pdf' }} />
+      )
     );
 
     await waitFor(() => expect(screen.getByTestId('pdf-document')).toBeInTheDocument());
@@ -105,7 +126,9 @@ describe('CogniteFileViewer', () => {
     } as Response);
 
     render(
-      <CogniteFileViewer source={{ type: 'url', url: 'https://cdn.example/a.png', mimeType: 'image/png' }} />
+      withStubAnnotations(
+        <CogniteFileViewer source={{ type: 'url', url: 'https://cdn.example/a.png', mimeType: 'image/png' }} />
+      )
     );
 
     await waitFor(() => expect(document.querySelector('img')).toBeTruthy());
@@ -119,7 +142,9 @@ describe('CogniteFileViewer', () => {
 
   it('shows resolver error when client is missing for cdf source', async () => {
     render(
-      <CogniteFileViewer source={{ type: 'internalId', id: 1 }} />
+      withStubAnnotations(
+        <CogniteFileViewer source={{ type: 'internalId', id: 1 }} />
+      )
     );
 
     await waitFor(() =>
@@ -133,9 +158,9 @@ describe('CogniteFileViewer', () => {
       renderLoading: () => <div>Custom loading</div>,
       renderError: (e) => <div>Custom:{e.message}</div>,
     };
-    const { rerender } = render(<CogniteFileViewer {...props} />);
+    const { rerender } = render(withStubAnnotations(<CogniteFileViewer {...props} />));
     // loading may flash; wait for error path
     await waitFor(() => expect(screen.getByText(/Custom:/)).toBeInTheDocument());
-    rerender(<CogniteFileViewer {...props} />);
+    rerender(withStubAnnotations(<CogniteFileViewer {...props} />));
   });
 });
