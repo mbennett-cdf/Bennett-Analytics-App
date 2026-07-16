@@ -1,6 +1,7 @@
 import { Badge, Shimmer } from '@cognite/aura/components';
 import { IconEye, IconFile } from '@tabler/icons-react';
 
+import { ErrorState } from '../../../ui/ErrorState';
 import type { CdmFile, NodeRef } from '../services/types';
 
 interface DocumentsPanelProps {
@@ -44,7 +45,7 @@ export function DocumentsPanel({ files, isLoading, error, onPreview }: Documents
   if (isLoading) return <TableSkeleton />;
 
   if (error) {
-    return <p className="px-4 py-3 text-sm text-destructive-foreground">{error}</p>;
+    return <ErrorState error={error} className="mx-4 my-3" />;
   }
 
   if (files.length === 0) {

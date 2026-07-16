@@ -2,12 +2,13 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { DocumentAnnotation } from '../types';
+
 import {
   DocumentAnnotationOverlay,
   getAllAnnotationColors,
   getAnnotationColor,
 } from './DocumentAnnotationOverlay';
-import type { DocumentAnnotation } from './types';
 
 const ANN: DocumentAnnotation = {
   id: 'a1',

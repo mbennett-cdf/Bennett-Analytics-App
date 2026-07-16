@@ -6,7 +6,7 @@ import type { CdmFile } from '../services/types';
 
 import { FilePreviewDialog } from './FilePreviewDialog';
 
-vi.mock('../../../cognite-file-viewer', () => ({
+vi.mock('../../file-viewer', () => ({
   // vi.mock required: CogniteFileViewer pulls react-pdf/pdf.js; dialog tests assert chrome + callbacks.
   CogniteFileViewer: ({
     onDocumentLoad,

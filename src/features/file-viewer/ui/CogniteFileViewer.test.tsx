@@ -2,8 +2,9 @@ import { render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { UseDocumentAnnotationsResult } from '../types';
+
 import { CogniteFileViewer, FileViewerContext } from './CogniteFileViewer';
-import type { UseDocumentAnnotationsResult } from './types';
 
 // react-pdf uses pdfjs-dist with a web-worker URL (import.meta.url) and
 // browser-specific rendering APIs (canvas, fonts) that are unavailable in

@@ -5,9 +5,10 @@ import type {
   DocumentAnnotation,
   AnnotationResourceType,
   UseDocumentAnnotationsResult,
-} from './types';
-import { globalCdfRetryExecutor, type RetryExecutor } from '../shared/cdf/CdfTaskRunner';
-import { throwIfAborted } from '../shared/cdf/retryPolicy';
+} from '../types';
+import { viewIdentity } from '../../../config/model';
+import { globalCdfRetryExecutor, type RetryExecutor } from '../../../lib/cdf/CdfTaskRunner';
+import { throwIfAborted } from '../../../lib/cdf/retryPolicy';
 
 /** Narrow client interface — only the capabilities this hook actually uses. */
 export interface AnnotationClient {
@@ -21,9 +22,8 @@ export interface AnnotationClient {
 // CDM constants
 // ============================================================================
 
-const CDM_SPACE = 'cdf_cdm';
-const CDM_VERSION = 'v1';
-const DIAGRAM_ANNOTATION_VIEW = 'CogniteDiagramAnnotation';
+const diagramAnnotationView = viewIdentity('diagramAnnotation');
+const DIAGRAM_ANNOTATION_PROP_PATH = `${diagramAnnotationView.externalId}/${diagramAnnotationView.version}`;
 
 export const ANNOTATION_PAGE_SIZE = 1_000;
 export const ANNOTATION_TOTAL_CAP = 10_000;
@@ -96,7 +96,7 @@ function mapEdgeToAnnotation(
   propPath: string,
 ): DocumentAnnotation | undefined {
   const props: CdmAnnotationProps | undefined =
-    edge.properties?.[CDM_SPACE]?.[propPath];
+    edge.properties?.[diagramAnnotationView.space]?.[propPath];
   if (!props || props.status === 'Rejected') return undefined;
 
   const xMin = Number(props.startNodeXMin ?? 0);
@@ -139,7 +139,7 @@ async function fetchAllAnnotations(
   signal: AbortSignal,
 ): Promise<DocumentAnnotation[]> {
   const containerId = `${space}:${externalId}`;
-  const propPath = `${DIAGRAM_ANNOTATION_VIEW}/${CDM_VERSION}`;
+  const propPath = DIAGRAM_ANNOTATION_PROP_PATH;
 
   const annotations: DocumentAnnotation[] = [];
   let cursor: string | undefined;
@@ -185,10 +185,8 @@ async function fetchAllAnnotations(
             sources: [
               {
                 source: {
-                  externalId: DIAGRAM_ANNOTATION_VIEW,
-                  space: CDM_SPACE,
+                  ...viewIdentity('diagramAnnotation'),
                   type: 'view' as const,
-                  version: CDM_VERSION,
                 },
                 properties: [
                   'status',

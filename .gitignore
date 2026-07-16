@@ -22,4 +22,5 @@ certificates
 # OS files
 .DS_Store
 Thumbs.db
-
+# Python venv
+lib/python3.13/

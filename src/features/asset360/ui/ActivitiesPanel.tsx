@@ -1,6 +1,7 @@
 import { Shimmer } from '@cognite/aura/components';
 import { IconCalendar } from '@tabler/icons-react';
 
+import { ErrorState } from '../../../ui/ErrorState';
 import type { CdmActivity } from '../services/types';
 
 interface ActivitiesPanelProps {
@@ -39,7 +40,7 @@ export function ActivitiesPanel({ activities, isLoading, error }: ActivitiesPane
   if (isLoading) return <TableSkeleton />;
 
   if (error) {
-    return <p className="px-4 py-3 text-sm text-destructive-foreground">{error}</p>;
+    return <ErrorState error={error} className="mx-4 my-3" />;
   }
 
   if (activities.length === 0) {

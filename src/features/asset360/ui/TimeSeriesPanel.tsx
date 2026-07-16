@@ -1,7 +1,8 @@
 import { Badge, Shimmer } from '@cognite/aura/components';
 import { lazy, Suspense } from 'react';
 
-import { ErrorBoundary } from '../../../shared/components/ErrorBoundary';
+import { ErrorBoundary } from '../../../ui/ErrorBoundary';
+import { ErrorState } from '../../../ui/ErrorState';
 import type { CdmTimeSeries, DataPoint, NodeRef } from '../services/types';
 
 const TimeSeriesChart = lazy(async () => {
@@ -10,7 +11,7 @@ const TimeSeriesChart = lazy(async () => {
 });
 
 export function TimeSeriesChartLoadError() {
-  return <p className="px-4 py-3 text-sm text-destructive-foreground">Unable to load the time-series chart.</p>;
+  return <ErrorState error="Unable to load the time-series chart." className="mx-4 my-3" />;
 }
 
 interface TimeSeriesPanelProps {
@@ -61,7 +62,7 @@ export function TimeSeriesPanel({
   if (isLoadingList) return <TableSkeleton />;
 
   if (listError) {
-    return <p className="px-4 py-3 text-sm text-destructive-foreground">{listError}</p>;
+    return <ErrorState error={listError} className="mx-4 my-3" />;
   }
 
   if (timeSeries.length === 0) {
@@ -131,7 +132,7 @@ export function TimeSeriesPanel({
               <Shimmer className="h-[220px] w-full">Loading</Shimmer>
             </div>
           ) : datapointsError ? (
-            <p className="px-4 py-3 text-sm text-destructive-foreground">{datapointsError}</p>
+            <ErrorState error={datapointsError} className="mx-4 my-3" />
           ) : (
             <ErrorBoundary fallback={<TimeSeriesChartLoadError />}>
               <Suspense

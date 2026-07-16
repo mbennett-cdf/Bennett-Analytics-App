@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createRetryExecutor,
   type RetryExecutor,
-} from '../shared/cdf/CdfTaskRunner';
+} from '../../../lib/cdf/CdfTaskRunner';
 
 import type { AnnotationClient } from './useDocumentAnnotations';
 import { clearAnnotationCache, useDocumentAnnotations } from './useDocumentAnnotations';

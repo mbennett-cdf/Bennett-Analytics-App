@@ -11,8 +11,8 @@ import {
 import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react';
 import { useState } from 'react';
 
-import { CogniteFileViewer } from '../../../cognite-file-viewer';
-import type { FileSource } from '../../../cognite-file-viewer/types';
+import { CogniteFileViewer } from '../../file-viewer';
+import type { FileSource } from '../../file-viewer/types';
 import type { CdmFile } from '../services/types';
 
 interface FilePreviewDialogProps {

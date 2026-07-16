@@ -5,7 +5,7 @@ import {
   createRetryExecutor,
   PASSTHROUGH_EXECUTOR,
   type RetryExecutor,
-} from '../../../shared/cdf/CdfTaskRunner';
+} from '../../../lib/cdf/CdfTaskRunner';
 
 import { CdmApiService } from './CdmApiService';
 import type { CdmAsset, CdmTimeSeries, CdmActivity, CdmFile } from './types';

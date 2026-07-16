@@ -1,7 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { PASSTHROUGH_EXECUTOR } from '../shared/cdf/CdfTaskRunner';
+import { PASSTHROUGH_EXECUTOR } from '../../../lib/cdf/CdfTaskRunner';
 
 import type { AnnotationClient } from './useDocumentAnnotations';
 import {

@@ -14,9 +14,9 @@ import {
 } from '@cognite/aura/components';
 import { lazy, Suspense } from 'react';
 
-import { ErrorBoundary } from '../../../shared/components/ErrorBoundary';
+import { ErrorBoundary } from '../../../ui/ErrorBoundary';
+import { useAsset360ViewModel } from '../hooks/useAsset360ViewModel';
 import type { CdmAsset } from '../services/types';
-import { useAsset360ViewModel } from '../useAsset360ViewModel';
 
 import { ActivitiesPanel } from './ActivitiesPanel';
 import { AssetOverview } from './AssetOverview';

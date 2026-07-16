@@ -5,13 +5,16 @@ import { Alert, AlertDescription, Card, CardContent, Loader, TooltipProvider } f
 import { useEffect, useState } from 'react';
 import type { ComponentProps, ComponentType } from 'react';
 
-import { Asset360View as Asset360ViewImpl } from './features/asset360/components/Asset360View';
-import { Asset360StateProvider } from './features/asset360/state/Asset360StateProvider';
-import { Asset360ViewModelContext, makeDefaultViewModelDeps } from './features/asset360/useAsset360ViewModel';
-import { HostApiProvider } from './host/HostApiContext';
-import { ErrorBoundary } from './shared/components/ErrorBoundary';
+import { HostApiProvider } from './context/HostApiContext';
+import {
+  Asset360StateProvider,
+  Asset360View,
+  Asset360ViewModelContext,
+  makeDefaultViewModelDeps,
+} from './features/asset360';
+import { ErrorBoundary } from './ui/ErrorBoundary';
 
-export { ErrorBoundary as AppErrorBoundary } from './shared/components/ErrorBoundary';
+export { ErrorBoundary as AppErrorBoundary } from './ui/ErrorBoundary';
 
 const loadingFallback = (
   <main className="min-h-screen bg-muted/50 text-foreground">
@@ -76,7 +79,7 @@ type AppProps = {
 function App({
   deps,
   connectToHostApp = deps?.connectToHostApp ?? connectToHostAppImpl,
-  Asset360ViewComponent = Asset360ViewImpl,
+  Asset360ViewComponent = Asset360View,
 }: AppProps) {
   const [connection, setConnection] = useState<{ api: HostAppAPI; initialState?: string } | null>(null);
   const [connectionFailed, setConnectionFailed] = useState(false);

@@ -14,6 +14,7 @@ import {
 } from '@cognite/aura/components';
 import { IconBuilding } from '@tabler/icons-react';
 
+import { ErrorState } from '../../../ui/ErrorState';
 import type { CdmAsset } from '../services/types';
 
 interface AssetOverviewProps {
@@ -62,7 +63,7 @@ export function AssetOverview({ asset, isLoading, error }: AssetOverviewProps) {
     return (
       <Card>
         <CardContent>
-          <p className="py-4 text-sm text-destructive-foreground">{error}</p>
+          <ErrorState error={error} className="my-4" />
         </CardContent>
       </Card>
     );
