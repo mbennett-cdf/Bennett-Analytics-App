@@ -12,7 +12,9 @@ import {
   TabsTrigger,
   Tabs,
 } from '@cognite/aura/components';
+import { lazy, Suspense } from 'react';
 
+import { ErrorBoundary } from '../../../shared/components/ErrorBoundary';
 import type { CdmAsset } from '../services/types';
 import { useAsset360ViewModel } from '../useAsset360ViewModel';
 
@@ -20,8 +22,23 @@ import { ActivitiesPanel } from './ActivitiesPanel';
 import { AssetOverview } from './AssetOverview';
 import { AssetSearch } from './AssetSearch';
 import { DocumentsPanel } from './DocumentsPanel';
-import { FilePreviewDialog } from './FilePreviewDialog';
 import { TimeSeriesPanel } from './TimeSeriesPanel';
+
+const FilePreviewDialog = lazy(async () => {
+  const module = await import('./FilePreviewDialog');
+  return { default: module.FilePreviewDialog };
+});
+
+export function DocumentPreviewLoadError({ onClose }: { onClose: () => void }) {
+  return (
+    <p className="p-4 text-sm text-destructive-foreground">
+      Unable to load the document preview.{' '}
+      <button type="button" className="underline" onClick={onClose}>
+        Close
+      </button>
+    </p>
+  );
+}
 
 export function Asset360View() {
   const vm = useAsset360ViewModel();
@@ -111,18 +128,30 @@ export function Asset360View() {
                       error={vm.filesError}
                       onPreview={vm.selectFile}
                     />
-                    <FilePreviewDialog
-                      file={
-                        vm.selectedFile
-                          ? (vm.files.find(
-                              (f) =>
-                                f.space === vm.selectedFile?.space &&
-                                f.externalId === vm.selectedFile?.externalId
-                            ) ?? null)
-                          : null
-                      }
-                      onClose={() => vm.selectFile(null)}
-                    />
+                    {vm.selectedFile && (
+                      <ErrorBoundary
+                        fallback={<DocumentPreviewLoadError onClose={() => vm.selectFile(null)} />}
+                      >
+                        <Suspense
+                          fallback={
+                            <p className="p-4 text-sm text-muted-foreground" aria-live="polite">
+                              Loading document preview…
+                            </p>
+                          }
+                        >
+                          <FilePreviewDialog
+                            file={
+                              vm.files.find(
+                                (f) =>
+                                  f.space === vm.selectedFile?.space &&
+                                  f.externalId === vm.selectedFile?.externalId
+                              ) ?? null
+                            }
+                            onClose={() => vm.selectFile(null)}
+                          />
+                        </Suspense>
+                      </ErrorBoundary>
+                    )}
                   </TabsPanel>
                 </CardContent>
               </Tabs>

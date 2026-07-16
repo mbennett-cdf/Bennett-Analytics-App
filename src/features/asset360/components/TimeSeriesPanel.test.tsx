@@ -1,10 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 
 import type { CdmTimeSeries, DataPoint, NodeRef } from '../services/types';
 
-import { TimeSeriesPanel } from './TimeSeriesPanel';
+import { TimeSeriesChartLoadError, TimeSeriesPanel } from './TimeSeriesPanel';
 
 const TS1: CdmTimeSeries = {
   space: 's',
@@ -72,10 +72,10 @@ describe('TimeSeriesPanel', () => {
     expect(onSelect).toHaveBeenCalledWith(null);
   });
 
-  it('renders chart container when active ref is set and datapoints provided', () => {
+  it('loads the chart when active ref is set and datapoints provided', async () => {
     renderPanel({ activeRef: ACTIVE_REF, datapoints: DATAPOINTS });
-    // TimeSeriesChart renders a div with aria-label="Time series chart"
-    expect(screen.getByLabelText('Time series chart')).toBeInTheDocument();
+
+    await waitFor(() => expect(screen.getByLabelText('Time series chart')).toBeInTheDocument());
   });
 
   it('renders shimmer skeleton while loading', () => {
@@ -91,5 +91,11 @@ describe('TimeSeriesPanel', () => {
   it('shows empty state when no time series', () => {
     renderPanel({ timeSeries: [] });
     expect(screen.getByText(/no time series/i)).toBeInTheDocument();
+  });
+
+  it('explains when the chart cannot be loaded', () => {
+    render(<TimeSeriesChartLoadError />);
+
+    expect(screen.getByText('Unable to load the time-series chart.')).toBeInTheDocument();
   });
 });

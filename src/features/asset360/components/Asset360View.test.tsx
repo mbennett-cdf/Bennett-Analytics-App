@@ -9,7 +9,7 @@ import type { CdmAsset, CdmFile, CdmTimeSeries, CdmActivity } from '../services/
 import { Asset360StateProvider } from '../state/Asset360StateProvider';
 import { Asset360ViewModelContext } from '../useAsset360ViewModel';
 
-import { Asset360View } from './Asset360View';
+import { Asset360View, DocumentPreviewLoadError } from './Asset360View';
 
 vi.mock('../../../cognite-file-viewer', () => ({
   CogniteFileViewer: () => <div data-testid="file-viewer" />,
@@ -121,5 +121,26 @@ describe('Asset360View integration', () => {
     await userEvent.click(screen.getByRole('tab', { name: /documents/i }));
 
     await waitFor(() => expect(screen.getByText('P&ID Diagram')).toBeInTheDocument());
+  });
+
+  it('loads the document preview only after a user opens a file', async () => {
+    render(<Asset360View />, { wrapper: makeWrapper(service) });
+
+    await userEvent.type(screen.getByRole('combobox'), 'pump');
+    await waitFor(() => expect(screen.getByRole('option')).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('option'));
+    await userEvent.click(await screen.findByRole('tab', { name: /documents/i }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Preview file' }));
+
+    await waitFor(() => expect(screen.getByTestId('file-viewer')).toBeInTheDocument());
+  });
+
+  it('lets users close an unavailable document preview', async () => {
+    const onClose = vi.fn();
+    render(<DocumentPreviewLoadError onClose={onClose} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });
