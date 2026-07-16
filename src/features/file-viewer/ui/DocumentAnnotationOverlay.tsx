@@ -1,6 +1,6 @@
 /* eslint-disable */
 import React, { useState } from 'react';
-import type { DocumentAnnotation, AnnotationResourceType, BoundingRect } from './types';
+import type { DocumentAnnotation, AnnotationResourceType, BoundingRect } from '../types';
 
 // ============================================================================
 // Annotation colours (matches cogs.js-v10 design tokens)

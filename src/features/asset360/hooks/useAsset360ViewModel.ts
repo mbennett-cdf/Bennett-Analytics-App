@@ -2,12 +2,11 @@ import type { CogniteClient } from '@cognite/sdk';
 import { useQuery } from '@tanstack/react-query';
 import { createContext, useCallback, useContext } from 'react';
 
-import { useDebouncedValue } from '../../hooks/useDebouncedValue';
-
-import { CdmApiService } from './services/CdmApiService';
-import type { CdmService } from './services/CdmService';
-import type { CdmAsset, CdmFile, CdmTimeSeries, CdmActivity, DataPoint, NodeRef } from './services/types';
-import { useAsset360State } from './state/Asset360StateProvider';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { useAsset360State } from '../context/Asset360StateProvider';
+import { CdmApiService } from '../services/CdmApiService';
+import type { CdmService } from '../services/CdmService';
+import type { CdmAsset, CdmFile, CdmTimeSeries, CdmActivity, DataPoint, NodeRef } from '../services/types';
 
 export interface Asset360ViewModel {
   query: string;

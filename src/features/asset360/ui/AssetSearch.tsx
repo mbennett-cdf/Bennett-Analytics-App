@@ -11,6 +11,7 @@ import {
 } from '@cognite/aura/components';
 import { IconX } from '@tabler/icons-react';
 
+import { ErrorState } from '../../../ui/ErrorState';
 import type { CdmAsset } from '../services/types';
 
 interface AssetSearchProps {
@@ -62,7 +63,7 @@ export function AssetSearch({ query, onQueryChange, results, isSearching, error,
                   <span>Searching…</span>
                 </div>
               ) : error ? (
-                <div className="px-4 py-3 text-sm text-destructive-foreground">{error}</div>
+                <ErrorState error={error} compact />
               ) : (
                 <>
                   <CommandEmpty className="text-center">

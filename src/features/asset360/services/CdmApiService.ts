@@ -1,14 +1,17 @@
 import type { CogniteClient } from '@cognite/sdk';
 
-import { globalCdfRetryExecutor, type RetryExecutor } from '../../../shared/cdf/CdfTaskRunner';
+import {
+  MODEL,
+  viewIdentity,
+  viewPropertyPath,
+  viewRef,
+  viewSource,
+  type ViewIdentity,
+} from '../../../config/model';
+import { globalCdfRetryExecutor, type RetryExecutor } from '../../../lib/cdf/CdfTaskRunner';
 
 import type { CdmService } from './CdmService';
 import type { CdmAsset, CdmTimeSeries, CdmActivity, CdmFile, DataPoint, NodeRef } from './types';
-
-const ASSET_VIEW = { space: 'cdf_cdm', externalId: 'CogniteAsset', version: 'v1', type: 'view' as const };
-const TS_VIEW = { space: 'cdf_cdm', externalId: 'CogniteTimeSeries', version: 'v1', type: 'view' as const };
-const ACTIVITY_VIEW = { space: 'cdf_cdm', externalId: 'CogniteActivity', version: 'v1', type: 'view' as const };
-const FILE_VIEW = { space: 'cdf_cdm', externalId: 'CogniteFile', version: 'v1', type: 'view' as const };
 
 type RawNode = {
   space: string;
@@ -16,7 +19,7 @@ type RawNode = {
   properties?: Record<string, Record<string, Record<string, unknown>>>;
 };
 
-function prop(node: RawNode, view: { space: string; externalId: string; version: string }, field: string): unknown {
+function prop(node: RawNode, view: ViewIdentity, field: string): unknown {
   return node.properties?.[view.space]?.[`${view.externalId}/${view.version}`]?.[field];
 }
 
@@ -49,44 +52,50 @@ function toNodeRefArr(v: unknown): NodeRef[] {
 }
 
 function nodeToAsset(node: RawNode): CdmAsset {
+  const view = viewIdentity('asset');
+  const properties = MODEL.properties.asset;
   return {
     space: node.space,
     externalId: node.externalId,
-    name: toStr(prop(node, ASSET_VIEW, 'name')),
-    description: toStr(prop(node, ASSET_VIEW, 'description')),
-    tags: toStrArr(prop(node, ASSET_VIEW, 'tags')),
-    parent: toNodeRef(prop(node, ASSET_VIEW, 'parent')),
-    root: toNodeRef(prop(node, ASSET_VIEW, 'root')),
-    path: toNodeRefArr(prop(node, ASSET_VIEW, 'path')),
+    name: toStr(prop(node, view, properties.name)),
+    description: toStr(prop(node, view, properties.description)),
+    tags: toStrArr(prop(node, view, properties.tags)),
+    parent: toNodeRef(prop(node, view, properties.parent)),
+    root: toNodeRef(prop(node, view, properties.root)),
+    path: toNodeRefArr(prop(node, view, properties.path)),
   };
 }
 
 function nodeToTimeSeries(node: RawNode): CdmTimeSeries {
-  const rawType = prop(node, TS_VIEW, 'type');
+  const view = viewIdentity('timeSeries');
+  const properties = MODEL.properties.timeSeries;
+  const rawType = prop(node, view, properties.type);
   const type =
     rawType === 'numeric' || rawType === 'string' || rawType === 'state' ? rawType : null;
-  const unitRaw = prop(node, TS_VIEW, 'unit');
+  const unitRaw = prop(node, view, properties.unit);
   const unit = toNodeRef(unitRaw)?.externalId ?? null;
   return {
     space: node.space,
     externalId: node.externalId,
-    name: toStr(prop(node, TS_VIEW, 'name')),
-    description: toStr(prop(node, TS_VIEW, 'description')),
+    name: toStr(prop(node, view, properties.name)),
+    description: toStr(prop(node, view, properties.description)),
     unit,
     type,
   };
 }
 
 function nodeToActivity(node: RawNode): CdmActivity {
+  const view = viewIdentity('activity');
+  const properties = MODEL.properties.activity;
   return {
     space: node.space,
     externalId: node.externalId,
-    name: toStr(prop(node, ACTIVITY_VIEW, 'name')),
-    description: toStr(prop(node, ACTIVITY_VIEW, 'description')),
-    startTime: toStr(prop(node, ACTIVITY_VIEW, 'startTime')) || null,
-    endTime: toStr(prop(node, ACTIVITY_VIEW, 'endTime')) || null,
-    scheduledStartTime: toStr(prop(node, ACTIVITY_VIEW, 'scheduledStartTime')) || null,
-    scheduledEndTime: toStr(prop(node, ACTIVITY_VIEW, 'scheduledEndTime')) || null,
+    name: toStr(prop(node, view, properties.name)),
+    description: toStr(prop(node, view, properties.description)),
+    startTime: toStr(prop(node, view, properties.startTime)) || null,
+    endTime: toStr(prop(node, view, properties.endTime)) || null,
+    scheduledStartTime: toStr(prop(node, view, properties.scheduledStartTime)) || null,
+    scheduledEndTime: toStr(prop(node, view, properties.scheduledEndTime)) || null,
   };
 }
 
@@ -95,20 +104,22 @@ function toNullableStr(v: unknown): string | null {
 }
 
 function nodeToFile(node: RawNode): CdmFile {
-  const categoryRaw = prop(node, FILE_VIEW, 'category');
+  const view = viewIdentity('file');
+  const properties = MODEL.properties.file;
+  const categoryRaw = prop(node, view, properties.category);
   const category = toNodeRef(categoryRaw)?.externalId ?? null;
-  const isUploaded = prop(node, FILE_VIEW, 'isUploaded');
+  const isUploaded = prop(node, view, properties.isUploaded);
   return {
     space: node.space,
     externalId: node.externalId,
     internalId: null,
-    name: toStr(prop(node, FILE_VIEW, 'name')) || node.externalId,
-    description: toNullableStr(prop(node, FILE_VIEW, 'description')),
-    mimeType: toNullableStr(prop(node, FILE_VIEW, 'mimeType')),
+    name: toStr(prop(node, view, properties.name)) || node.externalId,
+    description: toNullableStr(prop(node, view, properties.description)),
+    mimeType: toNullableStr(prop(node, view, properties.mimeType)),
     isUploaded: isUploaded === true,
-    uploadedTime: toNullableStr(prop(node, FILE_VIEW, 'uploadedTime')),
+    uploadedTime: toNullableStr(prop(node, view, properties.uploadedTime)),
     category,
-    directory: toNullableStr(prop(node, FILE_VIEW, 'directory')),
+    directory: toNullableStr(prop(node, view, properties.directory)),
   };
 }
 
@@ -160,11 +171,11 @@ export class CdmApiService implements CdmService {
   async searchAssets(query: string, limit = 25): Promise<CdmAsset[]> {
     const result = await this.executor.execute(() =>
       this.client.instances.search({
-        view: ASSET_VIEW,
+        view: viewRef('asset'),
         query,
-        properties: ['name', 'description'],
+        properties: [MODEL.properties.asset.name, MODEL.properties.asset.description],
         filter: {
-          hasData: [{ type: 'view', space: 'cdf_cdm', externalId: 'CogniteAsset', version: 'v1' }],
+          hasData: [viewRef('asset')],
         },
         limit,
       }),
@@ -176,7 +187,7 @@ export class CdmApiService implements CdmService {
     const result = await this.executor.execute(() =>
       this.client.instances.retrieve({
         items: [{ instanceType: 'node', externalId: ref.externalId, space: ref.space }],
-        sources: [{ source: ASSET_VIEW }],
+        sources: [viewSource('asset')],
       }),
     );
     const node = result.items[0];
@@ -190,11 +201,16 @@ export class CdmApiService implements CdmService {
       this.client,
       {
         instanceType: 'node',
-        sources: [{ source: TS_VIEW }],
+        sources: [viewSource('timeSeries')],
         filter: {
           and: [
-            { hasData: [{ type: 'view', space: 'cdf_cdm', externalId: 'CogniteTimeSeries', version: 'v1' }] },
-            { containsAny: { property: ['cdf_cdm', 'CogniteTimeSeries/v1', 'assets'], values: [assetRef] } },
+            { hasData: [viewRef('timeSeries')] },
+            {
+              containsAny: {
+                property: viewPropertyPath('timeSeries', MODEL.properties.timeSeries.assets),
+                values: [assetRef],
+              },
+            },
           ],
         },
       },
@@ -225,14 +241,23 @@ export class CdmApiService implements CdmService {
       this.client,
       {
         instanceType: 'node',
-        sources: [{ source: ACTIVITY_VIEW }],
+        sources: [viewSource('activity')],
         filter: {
           and: [
-            { hasData: [{ type: 'view', space: 'cdf_cdm', externalId: 'CogniteActivity', version: 'v1' }] },
-            { containsAny: { property: ['cdf_cdm', 'CogniteActivity/v1', 'assets'], values: [assetRef] } },
+            { hasData: [viewRef('activity')] },
+            {
+              containsAny: {
+                property: viewPropertyPath('activity', MODEL.properties.activity.assets),
+                values: [assetRef],
+              },
+            },
           ],
         },
-        sort: [{ property: ['cdf_cdm', 'CogniteActivity/v1', 'startTime'], direction: 'descending', nullsFirst: false }],
+        sort: [{
+          property: viewPropertyPath('activity', MODEL.properties.activity.startTime),
+          direction: 'descending',
+          nullsFirst: false,
+        }],
       },
       this.executor,
     );
@@ -245,11 +270,16 @@ export class CdmApiService implements CdmService {
       this.client,
       {
         instanceType: 'node',
-        sources: [{ source: FILE_VIEW }],
+        sources: [viewSource('file')],
         filter: {
           and: [
-            { hasData: [{ type: 'view', space: 'cdf_cdm', externalId: 'CogniteFile', version: 'v1' }] },
-            { containsAny: { property: ['cdf_cdm', 'CogniteFile/v1', 'assets'], values: [assetRef] } },
+            { hasData: [viewRef('file')] },
+            {
+              containsAny: {
+                property: viewPropertyPath('file', MODEL.properties.file.assets),
+                values: [assetRef],
+              },
+            },
           ],
         },
       },

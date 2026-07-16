@@ -3,9 +3,10 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ComponentType, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CdmService } from './services/CdmService';
-import type { CdmActivity, CdmAsset, CdmFile, CdmTimeSeries, DataPoint } from './services/types';
-import { Asset360StateProvider } from './state/Asset360StateProvider';
+import { Asset360StateProvider } from '../context/Asset360StateProvider';
+import type { CdmService } from '../services/CdmService';
+import type { CdmActivity, CdmAsset, CdmFile, CdmTimeSeries, DataPoint } from '../services/types';
+
 import {
   Asset360ViewModelContext,
   SEARCH_DEBOUNCE_MS,

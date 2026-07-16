@@ -6,11 +6,11 @@ import 'react-pdf/dist/Page/TextLayer.css';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 
 import { DocumentAnnotationOverlay } from './DocumentAnnotationOverlay';
-import { getViewerType } from './mimeTypes';
-import type { CogniteFileViewerProps } from './types';
-import { useDocumentAnnotations } from './useDocumentAnnotations';
-import { useFileResolver } from './useFileResolver';
-import { computeBaseWidth, useViewport } from './useViewport';
+import { getViewerType } from '../mimeTypes';
+import type { CogniteFileViewerProps } from '../types';
+import { useDocumentAnnotations } from '../hooks/useDocumentAnnotations';
+import { useFileResolver } from '../hooks/useFileResolver';
+import { computeBaseWidth, useViewport } from '../hooks/useViewport';
 
 // ============================================================================
 // Dependency injection context (enables test doubles without module mocking)

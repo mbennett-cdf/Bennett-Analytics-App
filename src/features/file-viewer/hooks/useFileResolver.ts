@@ -1,10 +1,10 @@
 /* eslint-disable */
 import { useState, useEffect, useRef } from 'react';
 import type { CogniteClient } from '@cognite/sdk';
-import type { FileSource, UseFileResolverResult } from './types';
-import { inferMimeTypeFromUrl } from './mimeTypes';
-import type { FileResolutionClient } from './fileResolution';
-import { resolveFileDownloadConfig } from './fileResolution';
+import type { FileSource, UseFileResolverResult } from '../types';
+import { inferMimeTypeFromUrl } from '../mimeTypes';
+import type { FileResolutionClient } from '../fileResolution';
+import { resolveFileDownloadConfig } from '../fileResolution';
 
 /**
  * Narrow client interface — only the capabilities this hook uses directly.

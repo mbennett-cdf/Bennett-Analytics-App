@@ -1,17 +1,17 @@
 // Component
-export { CogniteFileViewer } from './CogniteFileViewer';
+export { CogniteFileViewer } from './ui/CogniteFileViewer';
 
 // Annotation overlay (for custom compositions)
 export {
   DocumentAnnotationOverlay,
   getAnnotationColor,
   getAllAnnotationColors,
-} from './DocumentAnnotationOverlay';
-export type { DocumentAnnotationOverlayProps } from './DocumentAnnotationOverlay';
+} from './ui/DocumentAnnotationOverlay';
+export type { DocumentAnnotationOverlayProps } from './ui/DocumentAnnotationOverlay';
 
 // Hooks (for advanced / custom usage)
-export { useFileResolver } from './useFileResolver';
-export { useDocumentAnnotations, clearAnnotationCache } from './useDocumentAnnotations';
+export { useFileResolver } from './hooks/useFileResolver';
+export { useDocumentAnnotations, clearAnnotationCache } from './hooks/useDocumentAnnotations';
 
 // File resolution utilities
 export { resolveFileDownloadConfig, clearFileCache, clearAllFileCache } from './fileResolution';
