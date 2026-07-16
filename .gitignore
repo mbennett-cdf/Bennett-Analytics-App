@@ -14,7 +14,7 @@ certificates
 # Environment variables
 .env
 .env.local
-
+.env-bennett-cdf
 # Editor directories
 .vscode
 .idea
