@@ -23,6 +23,10 @@ function makeClient(): CogniteClient {
     },
     datapoints: {
       retrieve: vi.fn(),
+      retrieveLatest: vi.fn(),
+    },
+    timeseries: {
+      retrieve: vi.fn().mockResolvedValue([]),
     },
   } as unknown as CogniteClient;
 }
@@ -184,15 +188,11 @@ describe(CdmApiService.name, () => {
       expect(client.instances.list).toHaveBeenCalledWith(
         expect.objectContaining({
           instanceType: 'node',
+          sources: [expect.objectContaining({ source: expect.objectContaining({ externalId: 'CogniteAsset' }) })],
           filter: expect.objectContaining({
-            and: expect.arrayContaining([
-              { hasData: [expect.objectContaining({ externalId: 'CogniteAsset' })] },
-              {
-                or: expect.arrayContaining([
-                  { equals: { property: ['node', 'externalId'], value: 'PUMP' } },
-                  { prefix: { property: ['cdf_cdm', 'CogniteAsset/v1', 'name'], value: 'PUMP' } },
-                ]),
-              },
+            or: expect.arrayContaining([
+              { equals: { property: ['node', 'externalId'], value: 'PUMP' } },
+              { prefix: { property: ['cdf_cdm', 'CogniteAsset/v1', 'name'], value: 'PUMP' } },
             ]),
           }),
         })
@@ -289,15 +289,72 @@ describe(CdmApiService.name, () => {
 
       expect(client.instances.list).toHaveBeenCalledWith(
         expect.objectContaining({
-          filter: expect.objectContaining({
-            and: expect.arrayContaining([
-              expect.objectContaining({
-                containsAny: expect.objectContaining({ property: ['cdf_cdm', 'CogniteTimeSeries/v1', 'assets'] }),
-              }),
-            ]),
-          }),
+          filter: {
+            containsAny: expect.objectContaining({
+              property: ['cdf_cdm', 'CogniteTimeSeries/v1', 'assets'],
+              values: [{ space: 'my_space', externalId: 'PUMP-101' }],
+            }),
+          },
         })
       );
+    });
+
+    it('falls back to name and externalId matching when the assets relation is missing', async () => {
+      const assetNode = {
+        ...makeAssetNode(),
+        externalId: 'LOPRMI10TA243',
+        properties: {
+          cdf_cdm: {
+            'CogniteAsset/v1': {
+              name: 'LOPRMI10TA243',
+              description: '',
+              tags: [],
+              parent: null,
+              root: null,
+              path: [],
+            },
+          },
+        },
+      };
+      const tsNode = {
+        ...makeTsNode(),
+        externalId: 'LOPRMI10TA243:good',
+        properties: {
+          cdf_cdm: {
+            'CogniteTimeSeries/v1': {
+              name: 'LOPRMI10TA243:good',
+              description: 'Good quality',
+              type: 'numeric',
+              unit: null,
+              assets: [],
+            },
+          },
+        },
+      };
+
+      vi.mocked(client.instances.list).mockResolvedValueOnce({ items: [] });
+      vi.mocked(client.instances.retrieve).mockResolvedValue({ items: [assetNode] });
+      vi.mocked(client.instances.search).mockResolvedValue({ items: [tsNode] });
+
+      const results = await service.listTimeSeriesForAsset({ space: 'my_space', externalId: 'LOPRMI10TA243' });
+
+      expect(client.instances.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          view: expect.objectContaining({ externalId: 'CogniteTimeSeries' }),
+          query: 'LOPRMI10TA243',
+        })
+      );
+      expect(results).toHaveLength(1);
+      expect(results[0]?.externalId).toBe('LOPRMI10TA243:good');
+    });
+
+    it('does not search when linked time series exist', async () => {
+      vi.mocked(client.instances.list).mockResolvedValue({ items: [makeTsNode()] });
+
+      await service.listTimeSeriesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
+
+      expect(client.instances.search).not.toHaveBeenCalled();
+      expect(client.instances.retrieve).not.toHaveBeenCalled();
     });
 
     it('parses time series name, unit, and type', async () => {
@@ -340,6 +397,7 @@ describe(CdmApiService.name, () => {
           end: 'now',
         })
       );
+      expect(client.datapoints.retrieveLatest).not.toHaveBeenCalled();
     });
 
     it('maps datapoints to { timestamp, value }', async () => {
@@ -353,8 +411,77 @@ describe(CdmApiService.name, () => {
       expect(result).toEqual([{ timestamp: date.getTime(), value: 42 }]);
     });
 
-    it('returns empty array when no time series returned', async () => {
+    it('parses numeric values returned as strings', async () => {
+      const date = new Date('2026-06-01T00:00:00Z');
+      vi.mocked(client.datapoints.retrieve).mockResolvedValue([
+        { datapoints: [{ timestamp: date, value: '42.5' }] },
+      ] as never);
+
+      const result = await service.getDatapoints({ space: 'my_space', externalId: 'TS-001' }, '7d-ago', 'now');
+
+      expect(result).toEqual([{ timestamp: date.getTime(), value: 42.5 }]);
+    });
+
+    it('falls back to a wider window when the recent window is empty', async () => {
+      const date = new Date('2024-01-01T00:00:00Z');
+      vi.mocked(client.datapoints.retrieve).mockImplementation(async (query) => {
+        const item = query.items[0] as { instanceId?: { externalId: string } };
+        if (query.start === '365d-ago' && item.instanceId?.externalId === 'LOPRMI10TA243:good') {
+          return [{ datapoints: [{ timestamp: date, value: 12 }] }] as never;
+        }
+        return [] as never;
+      });
+
+      const result = await service.getDatapoints({ space: 'my_space', externalId: 'LOPRMI10TA243:good' }, '7d-ago', 'now');
+
+      expect(result).toEqual([{ timestamp: date.getTime(), value: 12 }]);
+    });
+
+    it('resolves classic time series ids and ignores missing externalId errors', async () => {
+      const date = new Date('2024-01-01T00:00:00Z');
+      vi.mocked(client.timeseries.retrieve).mockResolvedValue([
+        { id: 12345, externalId: 'LOPRFI10LIDI988' },
+      ] as never);
+      vi.mocked(client.datapoints.retrieve).mockImplementation(async (query) => {
+        const item = query.items[0] as { id?: number; externalId?: string };
+        if (item.id === 12345 || item.externalId === 'LOPRFI10LIDI988') {
+          return [{ datapoints: [{ timestamp: date, value: 7 }] }] as never;
+        }
+        if (item.externalId === 'LOPRFI10LIDI988:good') {
+          throw makeError(400);
+        }
+        return [] as never;
+      });
+
+      const result = await service.getDatapoints(
+        { space: 'my_space', externalId: 'LOPRFI10LIDI988:good' },
+        '7d-ago',
+        'now',
+      );
+
+      expect(client.timeseries.retrieve).toHaveBeenCalledWith(
+        [{ externalId: 'LOPRFI10LIDI988:good' }, { externalId: 'LOPRFI10LIDI988' }],
+        { ignoreUnknownIds: true },
+      );
+      expect(result).toEqual([{ timestamp: date.getTime(), value: 7 }]);
+    });
+
+    it('uses retrieveLatest when historical windows return no datapoints', async () => {
+      const date = new Date('2024-01-01T00:00:00Z');
+      vi.mocked(client.datapoints.retrieve).mockResolvedValue([] as never);
+      vi.mocked(client.datapoints.retrieveLatest).mockResolvedValue([
+        { datapoints: [{ timestamp: date, value: 99 }] },
+      ] as never);
+
+      const result = await service.getDatapoints({ space: 'my_space', externalId: 'TS-001' }, '7d-ago', 'now');
+
+      expect(client.datapoints.retrieveLatest).toHaveBeenCalled();
+      expect(result).toEqual([{ timestamp: date.getTime(), value: 99 }]);
+    });
+
+    it('returns empty array when no datapoints are available', async () => {
       vi.mocked(client.datapoints.retrieve).mockResolvedValue([]);
+      vi.mocked(client.datapoints.retrieveLatest).mockResolvedValue([]);
 
       const result = await service.getDatapoints({ space: 'my_space', externalId: 'TS-001' }, '7d-ago', 'now');
 

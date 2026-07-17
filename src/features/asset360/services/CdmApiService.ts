@@ -123,6 +123,113 @@ function nodeToFile(node: RawNode): CdmFile {
   };
 }
 
+type DatapointsItem = {
+  id?: number;
+  instanceId?: { space: string; externalId: string };
+  externalId?: string;
+};
+
+function isMissingTimeSeriesError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const candidate = error as { status?: number; message?: string };
+  if (candidate.status === 400) return true;
+  return typeof candidate.message === 'string' && candidate.message.includes('Time series not found');
+}
+
+function datapointExternalIdCandidates(externalId: string): string[] {
+  const candidates = new Set([externalId]);
+  const stripped = externalId.replace(/:(good|bad|uncertain|substitute)$/i, '');
+  if (stripped !== externalId) candidates.add(stripped);
+  return [...candidates];
+}
+
+function datapointItemKey(item: DatapointsItem): string {
+  if (item.id !== undefined) return `id:${item.id}`;
+  if (item.instanceId) return `instance:${item.instanceId.space}/${item.instanceId.externalId}`;
+  if (item.externalId) return `external:${item.externalId}`;
+  return JSON.stringify(item);
+}
+
+async function resolveDatapointItems(
+  client: CogniteClient,
+  ref: NodeRef,
+  executor: RetryExecutor,
+): Promise<DatapointsItem[]> {
+  const items: DatapointsItem[] = [];
+  const seen = new Set<string>();
+
+  const add = (item: DatapointsItem): void => {
+    const key = datapointItemKey(item);
+    if (seen.has(key)) return;
+    seen.add(key);
+    items.push(item);
+  };
+
+  add({ instanceId: { space: ref.space, externalId: ref.externalId } });
+  for (const externalId of datapointExternalIdCandidates(ref.externalId)) {
+    add({ externalId });
+  }
+
+  try {
+    const lookups = datapointExternalIdCandidates(ref.externalId).map((externalId) => ({ externalId }));
+    const classic = await executor.execute(() =>
+      client.timeseries.retrieve(lookups, { ignoreUnknownIds: true }),
+    );
+    for (const ts of classic) {
+      if (ts.id !== undefined) add({ id: ts.id });
+      if (ts.externalId) add({ externalId: ts.externalId });
+      if (ts.instanceId) add({ instanceId: ts.instanceId });
+    }
+  } catch (error) {
+    if (!isMissingTimeSeriesError(error)) throw error;
+  }
+
+  return items;
+}
+
+function toNumericValue(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+function mapDatapointResponse(response: { datapoints?: unknown[] } | undefined): DataPoint[] {
+  if (!response?.datapoints) return [];
+  const points: DataPoint[] = [];
+  for (const dp of response.datapoints) {
+    if (typeof dp !== 'object' || dp === null || !('timestamp' in dp)) continue;
+    const raw = dp as { timestamp: Date | number; value?: unknown };
+    const value = toNumericValue(raw.value);
+    if (value === null) continue;
+    const timestamp = raw.timestamp instanceof Date ? raw.timestamp.getTime() : Number(raw.timestamp);
+    if (!Number.isFinite(timestamp)) continue;
+    points.push({ timestamp, value });
+  }
+  return points;
+}
+
+async function retrieveDatapoints(
+  client: CogniteClient,
+  items: DatapointsItem[],
+  start: string,
+  end: string,
+  limit: number,
+  executor: RetryExecutor,
+): Promise<DataPoint[]> {
+  try {
+    const response = await executor.execute(() =>
+      client.datapoints.retrieve({ items, start, end, limit }),
+    );
+    return mapDatapointResponse(response[0]);
+  } catch (error) {
+    if (isMissingTimeSeriesError(error)) return [];
+    throw error;
+  }
+}
+
 const PAGE_SIZE = 100;
 const MAX_ITEMS = 1000;
 const TAG_SCAN_LIMIT = 200;
@@ -148,9 +255,51 @@ function buildAssetLookupFilter(query: string): ListFilter {
     orClauses.push({ prefix: { property: ['node', 'externalId'], value: variant } });
   }
 
-  return {
-    and: [{ hasData: [viewRef('asset')] }, { or: orClauses }],
-  };
+  return { or: orClauses };
+}
+
+function assetIdentityTerms(asset: CdmAsset): string[] {
+  const terms = new Set<string>();
+  const externalId = asset.externalId.trim();
+  const name = asset.name.trim();
+  if (externalId) terms.add(externalId);
+  if (name) terms.add(name);
+  return [...terms];
+}
+
+function buildTimeSeriesLookupFilter(identifiers: string[]): ListFilter {
+  const namePath = viewPropertyPath('timeSeries', MODEL.properties.timeSeries.name);
+  const orClauses: ListFilter[] = [];
+
+  for (const id of identifiers) {
+    orClauses.push({ equals: { property: ['node', 'externalId'], value: id } });
+    for (const variant of caseVariants(id)) {
+      orClauses.push({ prefix: { property: namePath, value: variant } });
+      orClauses.push({ prefix: { property: ['node', 'externalId'], value: variant } });
+    }
+  }
+
+  return { or: orClauses };
+}
+
+function matchesTimeSeriesAssetIdentity(ts: CdmTimeSeries, asset: CdmAsset): boolean {
+  const terms = assetIdentityTerms(asset).map((term) => term.toLowerCase());
+  const fields = [ts.externalId, ts.name].map((value) => value.toLowerCase());
+  return terms.some((term) =>
+    fields.some((field) => field === term || field.startsWith(`${term}:`) || field.includes(term)),
+  );
+}
+
+function mergeTimeSeriesMatches(nodes: RawNode[], asset: CdmAsset, seen: Set<string>): CdmTimeSeries[] {
+  const matched: CdmTimeSeries[] = [];
+  for (const node of nodes) {
+    const ts = nodeToTimeSeries(node);
+    const key = `${ts.space}/${ts.externalId}`;
+    if (seen.has(key) || !matchesTimeSeriesAssetIdentity(ts, asset)) continue;
+    seen.add(key);
+    matched.push(ts);
+  }
+  return matched;
 }
 
 function matchesAssetQuery(asset: CdmAsset, query: string): boolean {
@@ -212,9 +361,6 @@ export class CdmApiService implements CdmService {
         view: viewRef('asset'),
         query: trimmed,
         properties: [MODEL.properties.asset.name, MODEL.properties.asset.description],
-        filter: {
-          hasData: [viewRef('asset')],
-        },
         limit,
       }),
     );
@@ -236,7 +382,6 @@ export class CdmApiService implements CdmService {
       this.client.instances.list({
         instanceType: 'node',
         sources: [viewSource('asset')],
-        filter: { hasData: [viewRef('asset')] },
         limit: TAG_SCAN_LIMIT,
       }),
     );
@@ -260,42 +405,86 @@ export class CdmApiService implements CdmService {
 
   async listTimeSeriesForAsset(ref: NodeRef): Promise<CdmTimeSeries[]> {
     const assetRef = { space: ref.space, externalId: ref.externalId };
-    const nodes = await fetchAllNodes(
+    const linked = await fetchAllNodes(
       this.client,
       {
         instanceType: 'node',
         sources: [viewSource('timeSeries')],
         filter: {
-          and: [
-            { hasData: [viewRef('timeSeries')] },
-            {
-              containsAny: {
-                property: viewPropertyPath('timeSeries', MODEL.properties.timeSeries.assets),
-                values: [assetRef],
-              },
-            },
-          ],
+          containsAny: {
+            property: viewPropertyPath('timeSeries', MODEL.properties.timeSeries.assets),
+            values: [assetRef],
+          },
         },
       },
       this.executor,
     );
-    return nodes.map(nodeToTimeSeries);
+    if (linked.length > 0) return linked.map(nodeToTimeSeries);
+
+    const asset = await this.getAsset(ref);
+    if (!asset) return [];
+
+    const terms = assetIdentityTerms(asset);
+    if (terms.length === 0) return [];
+
+    const seen = new Set<string>();
+    let results: CdmTimeSeries[] = [];
+
+    for (const term of terms) {
+      const searchResult = await this.executor.execute(() =>
+        this.client.instances.search({
+          view: viewRef('timeSeries'),
+          query: term,
+          properties: [MODEL.properties.timeSeries.name, MODEL.properties.timeSeries.description],
+          limit: 100,
+        }),
+      );
+      results = [...results, ...mergeTimeSeriesMatches(searchResult.items as RawNode[], asset, seen)];
+      if (results.length > 0) return results;
+    }
+
+    const listResult = await this.executor.execute(() =>
+      this.client.instances.list({
+        instanceType: 'node',
+        sources: [viewSource('timeSeries')],
+        filter: buildTimeSeriesLookupFilter(terms),
+        limit: 100,
+      }),
+    );
+    return mergeTimeSeriesMatches(listResult.items as RawNode[], asset, seen);
   }
 
   async getDatapoints(ref: NodeRef, startTime: string, endTime: string, limit = 1000): Promise<DataPoint[]> {
-    const response = await this.executor.execute(() =>
-      this.client.datapoints.retrieve({
-        items: [{ instanceId: { space: ref.space, externalId: ref.externalId } }],
-        start: startTime,
-        end: endTime,
-        limit,
-      }),
-    );
-    const ts = response[0];
-    if (!ts?.datapoints) return [];
-    return ts.datapoints
-      .filter((dp): dp is { timestamp: Date; value: number } => 'value' in dp && dp.value !== undefined && typeof dp.value === 'number')
-      .map((dp) => ({ timestamp: dp.timestamp instanceof Date ? dp.timestamp.getTime() : Number(dp.timestamp), value: dp.value }));
+    const items = await resolveDatapointItems(this.client, ref, this.executor);
+    const windows = startTime === '365d-ago' ? [startTime] : [startTime, '365d-ago'];
+
+    for (const window of windows) {
+      for (const item of items) {
+        const points = await retrieveDatapoints(
+          this.client,
+          [item],
+          window,
+          endTime,
+          limit,
+          this.executor,
+        );
+        if (points.length > 0) return points;
+      }
+    }
+
+    for (const item of items) {
+      try {
+        const latest = await this.executor.execute(() =>
+          this.client.datapoints.retrieveLatest([{ ...item, before: endTime }], { ignoreUnknownIds: true }),
+        );
+        const points = mapDatapointResponse(latest[0]);
+        if (points.length > 0) return points;
+      } catch (error) {
+        if (!isMissingTimeSeriesError(error)) throw error;
+      }
+    }
+
+    return [];
   }
 
   async listActivitiesForAsset(ref: NodeRef): Promise<CdmActivity[]> {

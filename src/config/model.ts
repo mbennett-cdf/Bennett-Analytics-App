@@ -69,7 +69,7 @@ export function viewSource(viewName: ModelViewName): { source: ReturnType<typeof
 export function viewPropertyPath(
   viewName: ModelViewName,
   property: string,
-): readonly [string, string, string] {
+): [string, string, string] {
   const view = MODEL.views[viewName];
   return [MODEL.space, `${view.externalId}/${view.version}`, property];
 }

@@ -169,14 +169,25 @@ describe('useAsset360ViewModel', () => {
     expect(result.current.timeSeries).toEqual([TS]);
   });
 
-  it('loads datapoints when a time series is selected', async () => {
+  it('auto-selects the first time series when an asset is selected', async () => {
     const { result } = renderHook(() => useAsset360ViewModel(), { wrapper: makeWrapper(service) });
 
     act(() => result.current.selectAsset({ space: 's', externalId: 'PUMP-101' }));
-    act(() => result.current.selectTimeSeries({ space: 's', externalId: 'TS-001' }));
 
-    await waitFor(() => expect(result.current.isLoadingDatapoints).toBe(false));
-    expect(result.current.datapoints).toEqual([DP]);
+    await waitFor(() =>
+      expect(result.current.activeTimeSeries).toEqual({ space: 's', externalId: 'TS-001' }),
+    );
+  });
+
+  it('loads datapoints when an asset is selected', async () => {
+    const { result } = renderHook(() => useAsset360ViewModel(), { wrapper: makeWrapper(service) });
+
+    act(() => result.current.selectAsset({ space: 's', externalId: 'PUMP-101' }));
+
+    await waitFor(() =>
+      expect(result.current.activeTimeSeries).toEqual({ space: 's', externalId: 'TS-001' }),
+    );
+    await waitFor(() => expect(result.current.datapoints).toEqual([DP]));
   });
 
   it('loads activities for the selected asset', async () => {
