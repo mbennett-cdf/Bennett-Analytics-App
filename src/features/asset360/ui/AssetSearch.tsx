@@ -1,15 +1,5 @@
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  Label,
-  Loader,
-  Separator,
-} from '@cognite/aura/components';
-import { IconX } from '@tabler/icons-react';
+import { Input, Label, Loader, Separator } from '@cognite/aura/components';
+import { IconSearch, IconX } from '@tabler/icons-react';
 
 import { ErrorState } from '../../../ui/ErrorState';
 import type { CdmAsset } from '../services/types';
@@ -23,84 +13,95 @@ interface AssetSearchProps {
   onSelect: (asset: CdmAsset) => void;
 }
 
+const RESULTS_LIST_ID = 'asset-search-results';
+
 export function AssetSearch({ query, onQueryChange, results, isSearching, error, onSelect }: AssetSearchProps) {
   const showDropdown = query.trim().length > 0;
 
   return (
-    <div className="relative w-full">
+    <div className="w-full">
       <Label htmlFor="asset-search" className="mb-1.5 block">
         Find equipment
       </Label>
 
-      <Command shouldFilter={false} className="relative">
-        <div className="relative flex items-center rounded-lg border border-border bg-muted-background transition-colors focus-within:border-border-emphasized focus-within:bg-background">
-          <CommandInput
+      <div className="relative isolate w-full">
+        <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-muted-background px-3 transition-colors focus-within:border-border-emphasized focus-within:bg-background">
+          <IconSearch className="size-4 shrink-0 text-muted-foreground opacity-50" aria-hidden />
+          <Input
             id="asset-search"
-            placeholder="Search by tag, name, or description…"
+            type="text"
+            placeholder="Search by tag or name…"
             value={query}
-            onValueChange={onQueryChange}
+            onChange={(event) => onQueryChange(event.target.value)}
+            role="combobox"
+            aria-expanded={showDropdown}
+            aria-controls={showDropdown ? RESULTS_LIST_ID : undefined}
+            aria-autocomplete="list"
             aria-label="Search assets"
-            className="flex-1"
+            className="h-10 min-w-0 flex-1 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
           />
           {query.trim().length > 0 && !isSearching && (
             <button
+              type="button"
               aria-label="Clear search"
-              className="mr-2 rounded p-0.5 text-muted-foreground hover:text-foreground focus:outline-none"
+              className="rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-emphasized"
               onClick={() => onQueryChange('')}
             >
-              <IconX className="size-3.5" />
+              <IconX className="size-3.5" aria-hidden />
             </button>
           )}
-          {isSearching && <Loader size={14} aria-hidden className="mr-2 shrink-0" />}
+          {isSearching && <Loader size={14} aria-hidden className="shrink-0" />}
         </div>
 
         {showDropdown && (
-          <div className="absolute top-full left-0 right-0 z-20 mt-1 overflow-hidden rounded-xl border border-border bg-popover-background shadow-default">
-            <CommandList aria-label="Asset search results">
-              {isSearching ? (
-                <div className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
-                  <Loader size={14} aria-hidden />
-                  <span>Searching…</span>
-                </div>
-              ) : error ? (
-                <ErrorState error={error} compact />
-              ) : (
-                <>
-                  <CommandEmpty className="text-center">
-                    No assets found for &ldquo;{query}&rdquo;
-                  </CommandEmpty>
-                  <CommandGroup heading="Assets">
-                    {results.map((asset) => (
-                      <CommandItem
-                        key={`${asset.space}/${asset.externalId}`}
-                        value={asset.externalId}
-                        onSelect={() => onSelect(asset)}
-                        className="flex flex-col items-start gap-0.5"
+          <div
+            id={RESULTS_LIST_ID}
+            role="listbox"
+            aria-label="Asset search results"
+            className="absolute top-[calc(100%+0.25rem)] left-0 right-0 z-50 max-h-75 overflow-y-auto rounded-xl border border-border bg-popover-background text-popover-foreground shadow-default"
+          >
+            {isSearching ? (
+              <div className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
+                <Loader size={14} aria-hidden />
+                <span>Searching…</span>
+              </div>
+            ) : error ? (
+              <ErrorState error={error} compact />
+            ) : results.length === 0 ? (
+              <p className="px-4 py-6 text-center text-sm text-muted-foreground">
+                No assets found for &ldquo;{query}&rdquo;
+              </p>
+            ) : (
+              <>
+                <ul className="py-1">
+                  {results.map((asset) => (
+                    <li key={`${asset.space}/${asset.externalId}`}>
+                      <button
+                        type="button"
+                        role="option"
+                        className="flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left text-sm transition-colors hover:bg-accent-background focus-visible:bg-accent-background focus-visible:outline-none"
+                        onClick={() => onSelect(asset)}
                       >
-                        <span className="font-medium text-sm">{asset.name}</span>
+                        <span className="font-medium">{asset.name}</span>
                         {asset.description && (
                           <span className="text-xs text-muted-foreground line-clamp-1">{asset.description}</span>
                         )}
                         {asset.tags.length > 0 && (
                           <span className="text-xs text-muted-foreground">{asset.tags.join(' · ')}</span>
                         )}
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                  {results.length > 0 && (
-                    <>
-                      <Separator />
-                      <div className="px-4 py-2 text-xs text-muted-foreground">
-                        {results.length} result{results.length !== 1 ? 's' : ''}
-                      </div>
-                    </>
-                  )}
-                </>
-              )}
-            </CommandList>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <Separator />
+                <div className="px-4 py-2 text-xs text-muted-foreground">
+                  {results.length} result{results.length !== 1 ? 's' : ''}
+                </div>
+              </>
+            )}
           </div>
         )}
-      </Command>
+      </div>
     </div>
   );
 }

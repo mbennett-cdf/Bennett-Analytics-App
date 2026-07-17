@@ -175,6 +175,61 @@ describe(CdmApiService.name, () => {
       );
     });
 
+    it('falls back to structured list filters when search returns no items', async () => {
+      vi.mocked(client.instances.search).mockResolvedValue({ items: [] });
+      vi.mocked(client.instances.list).mockResolvedValue({ items: [makeAssetNode()] });
+
+      const results = await service.searchAssets('PUMP');
+
+      expect(client.instances.list).toHaveBeenCalledWith(
+        expect.objectContaining({
+          instanceType: 'node',
+          filter: expect.objectContaining({
+            and: expect.arrayContaining([
+              { hasData: [expect.objectContaining({ externalId: 'CogniteAsset' })] },
+              {
+                or: expect.arrayContaining([
+                  { equals: { property: ['node', 'externalId'], value: 'PUMP' } },
+                  { prefix: { property: ['cdf_cdm', 'CogniteAsset/v1', 'name'], value: 'PUMP' } },
+                ]),
+              },
+            ]),
+          }),
+        })
+      );
+      expect(results).toHaveLength(1);
+      expect(results[0]?.externalId).toBe('PUMP-101');
+    });
+
+    it('scans a bounded page and matches tags when search and filters return no items', async () => {
+      vi.mocked(client.instances.search).mockResolvedValue({ items: [] });
+      vi.mocked(client.instances.list)
+        .mockResolvedValueOnce({ items: [] })
+        .mockResolvedValueOnce({
+          items: [
+            makeAssetNode({
+              name: 'Feed pump',
+              description: 'Primary feed',
+              tags: ['rotating'],
+            }),
+          ],
+        });
+
+      const results = await service.searchAssets('rotating');
+
+      expect(client.instances.list).toHaveBeenCalledTimes(2);
+      expect(results).toHaveLength(1);
+      expect(results[0]?.tags).toContain('rotating');
+    });
+
+    it('does not call list when search returns items', async () => {
+      vi.mocked(client.instances.search).mockResolvedValue({ items: [makeAssetNode()] });
+
+      await service.searchAssets('pump');
+
+      expect(client.instances.list).not.toHaveBeenCalled();
+    });
+
     it('parses asset properties from the response', async () => {
       vi.mocked(client.instances.search).mockResolvedValue({ items: [makeAssetNode()] });
 
@@ -553,6 +608,9 @@ describe(CdmApiService.name, () => {
       vi.mocked(client.instances.search)
         .mockRejectedValueOnce(errWithHeader)
         .mockResolvedValue({ items: [] });
+      vi.mocked(client.instances.list)
+        .mockResolvedValueOnce({ items: [] })
+        .mockResolvedValueOnce({ items: [] });
 
       await retryService.searchAssets('x');
 
