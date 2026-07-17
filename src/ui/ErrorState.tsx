@@ -35,7 +35,7 @@ export function ErrorState({ error, onRetry, title, className, compact = false }
   }
 
   return (
-    <Alert variant="destructive" className={className} role="alert" aria-live="polite">
+    <Alert variant="error" className={className} role="alert" aria-live="polite">
       <AlertDescription className="flex flex-col gap-2">
         {title && <span className="font-medium">{title}</span>}
         <span>{message}</span>

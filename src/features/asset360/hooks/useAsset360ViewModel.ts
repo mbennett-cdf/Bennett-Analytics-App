@@ -1,6 +1,6 @@
 import type { CogniteClient } from '@cognite/sdk';
 import { useQuery } from '@tanstack/react-query';
-import { createContext, useCallback, useContext } from 'react';
+import { createContext, useCallback, useContext, useEffect } from 'react';
 
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { formatErrorMessage } from '../../../ui/ErrorState';
@@ -120,6 +120,24 @@ export function useAsset360ViewModel(): Asset360ViewModel {
     queryFn: () => service.listTimeSeriesForAsset(selectedAsset!),
     enabled: selectedAsset !== null,
   });
+
+  useEffect(() => {
+    const series = tsQuery.data;
+    if (!series?.length) return;
+
+    const activeStillValid =
+      activeTimeSeries !== null &&
+      series.some(
+        (ts) => ts.space === activeTimeSeries.space && ts.externalId === activeTimeSeries.externalId,
+      );
+    if (activeStillValid) return;
+
+    const first = series[0]!;
+    setState((prev) => ({
+      ...prev,
+      activeTimeSeries: { space: first.space, externalId: first.externalId },
+    }));
+  }, [tsQuery.data, activeTimeSeries, setState]);
 
   const dpQuery = useQuery({
     queryKey: ['cdm', 'datapoints', activeTimeSeries?.space, activeTimeSeries?.externalId],

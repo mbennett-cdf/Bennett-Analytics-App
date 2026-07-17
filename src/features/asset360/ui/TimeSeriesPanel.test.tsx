@@ -65,11 +65,11 @@ describe('TimeSeriesPanel', () => {
     expect(onSelect).toHaveBeenCalledWith({ space: 's', externalId: 'TEMP-01' });
   });
 
-  it('deselects active row when clicked again', async () => {
+  it('switches active row when another row is clicked', async () => {
     const onSelect = vi.fn();
     renderPanel({ activeRef: ACTIVE_REF, onSelect });
-    await userEvent.click(screen.getByText('Temperature'));
-    expect(onSelect).toHaveBeenCalledWith(null);
+    await userEvent.click(screen.getByText('Pressure'));
+    expect(onSelect).toHaveBeenCalledWith({ space: 's', externalId: 'PRESS-01' });
   });
 
   it('loads the chart when active ref is set and datapoints provided', async () => {

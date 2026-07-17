@@ -99,11 +99,11 @@ export function TimeSeriesPanel({
                   aria-pressed={isActive}
                   role="button"
                   tabIndex={0}
-                  onClick={() => onSelect(isActive ? null : { space: ts.space, externalId: ts.externalId })}
+                  onClick={() => onSelect({ space: ts.space, externalId: ts.externalId })}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      onSelect(isActive ? null : { space: ts.space, externalId: ts.externalId });
+                      onSelect({ space: ts.space, externalId: ts.externalId });
                     }
                   }}
                 >
@@ -126,7 +126,10 @@ export function TimeSeriesPanel({
       </div>
 
       {activeRef && (
-        <div className="border-t border-border pt-4">
+        <div className="border-t border-border px-4 pt-4">
+          <p className="mb-3 text-xs text-muted-foreground">
+            Showing last 7 days of data (up to 1 year when recent data is unavailable)
+          </p>
           {isLoadingDatapoints ? (
             <div className="space-y-2 px-4">
               <Shimmer className="h-[220px] w-full">Loading</Shimmer>
