@@ -50,7 +50,7 @@ export function Asset360View() {
   return (
     <main className="min-h-screen bg-alternate-background text-foreground">
       <section className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-6 p-4 sm:p-8">
-        <header>
+        <header className="overflow-visible">
           <h1 className="mb-5 text-2xl font-semibold tracking-tight">Asset 360</h1>
           <AssetSearch
             query={vm.query}

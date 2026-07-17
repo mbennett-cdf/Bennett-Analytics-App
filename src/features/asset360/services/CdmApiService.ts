@@ -125,8 +125,43 @@ function nodeToFile(node: RawNode): CdmFile {
 
 const PAGE_SIZE = 100;
 const MAX_ITEMS = 1000;
+const TAG_SCAN_LIMIT = 200;
 
 type ListParams = Parameters<CogniteClient['instances']['list']>[0];
+type ListFilter = NonNullable<ListParams['filter']>;
+
+function caseVariants(value: string): string[] {
+  const variants = new Set([value]);
+  variants.add(value.toUpperCase());
+  variants.add(value.toLowerCase());
+  return [...variants];
+}
+
+function buildAssetLookupFilter(query: string): ListFilter {
+  const namePath = viewPropertyPath('asset', MODEL.properties.asset.name);
+  const orClauses: ListFilter[] = [
+    { equals: { property: ['node', 'externalId'], value: query } },
+  ];
+
+  for (const variant of caseVariants(query)) {
+    orClauses.push({ prefix: { property: namePath, value: variant } });
+    orClauses.push({ prefix: { property: ['node', 'externalId'], value: variant } });
+  }
+
+  return {
+    and: [{ hasData: [viewRef('asset')] }, { or: orClauses }],
+  };
+}
+
+function matchesAssetQuery(asset: CdmAsset, query: string): boolean {
+  const lower = query.toLowerCase();
+  return (
+    asset.name.toLowerCase().includes(lower) ||
+    asset.externalId.toLowerCase().includes(lower) ||
+    asset.description.toLowerCase().includes(lower) ||
+    asset.tags.some((tag) => tag.toLowerCase().includes(lower))
+  );
+}
 
 /**
  * Fetches all nodes across pagination pages.
@@ -169,10 +204,13 @@ export class CdmApiService implements CdmService {
   }
 
   async searchAssets(query: string, limit = 25): Promise<CdmAsset[]> {
+    const trimmed = query.trim();
+    if (!trimmed) return [];
+
     const result = await this.executor.execute(() =>
       this.client.instances.search({
         view: viewRef('asset'),
-        query,
+        query: trimmed,
         properties: [MODEL.properties.asset.name, MODEL.properties.asset.description],
         filter: {
           hasData: [viewRef('asset')],
@@ -180,7 +218,32 @@ export class CdmApiService implements CdmService {
         limit,
       }),
     );
-    return result.items.map((node) => nodeToAsset(node as RawNode));
+    let assets = result.items.map((node) => nodeToAsset(node as RawNode));
+    if (assets.length > 0) return assets;
+
+    const listResult = await this.executor.execute(() =>
+      this.client.instances.list({
+        instanceType: 'node',
+        sources: [viewSource('asset')],
+        filter: buildAssetLookupFilter(trimmed),
+        limit,
+      }),
+    );
+    assets = listResult.items.map((node) => nodeToAsset(node as RawNode));
+    if (assets.length > 0) return assets;
+
+    const scanResult = await this.executor.execute(() =>
+      this.client.instances.list({
+        instanceType: 'node',
+        sources: [viewSource('asset')],
+        filter: { hasData: [viewRef('asset')] },
+        limit: TAG_SCAN_LIMIT,
+      }),
+    );
+    return scanResult.items
+      .map((node) => nodeToAsset(node as RawNode))
+      .filter((asset) => matchesAssetQuery(asset, trimmed))
+      .slice(0, limit);
   }
 
   async getAsset(ref: NodeRef): Promise<CdmAsset | null> {

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { createContext, useCallback, useContext } from 'react';
 
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { formatErrorMessage } from '../../../ui/ErrorState';
 import { useAsset360State } from '../context/Asset360StateProvider';
 import { CdmApiService } from '../services/CdmApiService';
 import type { CdmService } from '../services/CdmService';
@@ -64,8 +65,15 @@ export function useAsset360ViewModel(): Asset360ViewModel {
   const { query, selectedAsset, activeTimeSeries, selectedFile } = state;
 
   const setQuery = useCallback(
-    (q: string) => setState({ ...state, query: q, selectedAsset: null, activeTimeSeries: null, selectedFile: null }),
-    [state, setState]
+    (q: string) =>
+      setState((prev) => ({
+        ...prev,
+        query: q,
+        selectedAsset: null,
+        activeTimeSeries: null,
+        selectedFile: null,
+      })),
+    [setState]
   );
 
   // Single atomic update: select an asset and clear the search query together.
@@ -75,18 +83,19 @@ export function useAsset360ViewModel(): Asset360ViewModel {
   );
 
   const selectAsset = useCallback(
-    (ref: NodeRef | null) => setState({ ...state, selectedAsset: ref, activeTimeSeries: null, selectedFile: null }),
-    [state, setState]
+    (ref: NodeRef | null) =>
+      setState((prev) => ({ ...prev, selectedAsset: ref, activeTimeSeries: null, selectedFile: null })),
+    [setState]
   );
 
   const selectTimeSeries = useCallback(
-    (ref: NodeRef | null) => setState({ ...state, activeTimeSeries: ref }),
-    [state, setState]
+    (ref: NodeRef | null) => setState((prev) => ({ ...prev, activeTimeSeries: ref })),
+    [setState]
   );
 
   const selectFile = useCallback(
-    (ref: NodeRef | null) => setState({ ...state, selectedFile: ref }),
-    [state, setState]
+    (ref: NodeRef | null) => setState((prev) => ({ ...prev, selectedFile: ref })),
+    [setState]
   );
 
   const trimmedQuery = query.trim();
@@ -137,7 +146,7 @@ export function useAsset360ViewModel(): Asset360ViewModel {
 
     searchResults: searchQuery.data ?? [],
     isSearching: isDebouncingSearch || searchQuery.isFetching,
-    searchError: searchQuery.error ? String(searchQuery.error) : null,
+    searchError: searchQuery.error ? formatErrorMessage(searchQuery.error) : null,
 
     selectedAsset,
     selectAsset,

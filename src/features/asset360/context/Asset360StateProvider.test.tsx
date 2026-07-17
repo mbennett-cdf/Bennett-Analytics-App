@@ -110,7 +110,7 @@ describe(Asset360StateProvider.name, () => {
   });
 
   describe('state updates', () => {
-    it('calls onStateChange with serialised JSON on setState', () => {
+    it('does not call onStateChange for query-only updates', () => {
       const onStateChange = vi.fn();
 
       render(
@@ -123,8 +123,29 @@ describe(Asset360StateProvider.name, () => {
         screen.getByRole('button', { name: 'update' }).click();
       });
 
+      expect(onStateChange).not.toHaveBeenCalled();
+    });
+
+    it('calls onStateChange when host-synced fields change', () => {
+      const onStateChange = vi.fn();
+
+      render(
+        <Asset360StateProvider onStateChange={onStateChange}>
+          <SelectAssetButton />
+        </Asset360StateProvider>
+      );
+
+      act(() => {
+        screen.getByRole('button', { name: 'select-asset' }).click();
+      });
+
       expect(onStateChange).toHaveBeenCalledWith(
-        JSON.stringify({ query: 'fan', selectedAsset: null, activeTimeSeries: null, selectedFile: null })
+        JSON.stringify({
+          query: '',
+          selectedAsset: { space: 'my-space', externalId: 'PUMP-101' },
+          activeTimeSeries: null,
+          selectedFile: null,
+        })
       );
     });
   });
@@ -149,6 +170,24 @@ function UpdateButton() {
       }
     >
       update
+    </button>
+  );
+}
+
+function SelectAssetButton() {
+  const { setState } = useAsset360State();
+  return (
+    <button
+      onClick={() =>
+        setState({
+          query: '',
+          selectedAsset: { space: 'my-space', externalId: 'PUMP-101' },
+          activeTimeSeries: null,
+          selectedFile: null,
+        })
+      }
+    >
+      select-asset
     </button>
   );
 }

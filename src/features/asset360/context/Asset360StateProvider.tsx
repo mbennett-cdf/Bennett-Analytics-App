@@ -17,9 +17,11 @@ const DEFAULT_STATE: Asset360State = {
   selectedFile: null,
 };
 
+type SetAsset360State = Asset360State | ((prev: Asset360State) => Asset360State);
+
 interface Asset360StateContextValue {
   state: Asset360State;
-  setState: (next: Asset360State) => void;
+  setState: (next: SetAsset360State) => void;
 }
 
 const Asset360StateContext = createContext<Asset360StateContextValue | null>(null);
@@ -39,6 +41,26 @@ function parseState(raw: string | undefined): Asset360State {
   } catch {
     return DEFAULT_STATE;
   }
+}
+
+function hostPayload(state: Asset360State): string {
+  return JSON.stringify({
+    query: '',
+    selectedAsset: state.selectedAsset,
+    activeTimeSeries: state.activeTimeSeries,
+    selectedFile: state.selectedFile,
+  });
+}
+
+function hostFieldsChanged(prev: Asset360State, next: Asset360State): boolean {
+  return (
+    prev.selectedAsset?.space !== next.selectedAsset?.space ||
+    prev.selectedAsset?.externalId !== next.selectedAsset?.externalId ||
+    prev.activeTimeSeries?.space !== next.activeTimeSeries?.space ||
+    prev.activeTimeSeries?.externalId !== next.activeTimeSeries?.externalId ||
+    prev.selectedFile?.space !== next.selectedFile?.space ||
+    prev.selectedFile?.externalId !== next.selectedFile?.externalId
+  );
 }
 
 function isNodeRef(v: unknown): v is NodeRef {
@@ -68,10 +90,15 @@ export function Asset360StateProvider({ initialState, onStateChange, children }:
   }, [initialState]);
 
   const setState = useCallback(
-    (next: Asset360State) => {
+    (next: SetAsset360State) => {
       seededRef.current = true;
-      setLocalState(next);
-      onStateChange?.(JSON.stringify(next));
+      setLocalState((prev) => {
+        const resolved = typeof next === 'function' ? next(prev) : next;
+        if (hostFieldsChanged(prev, resolved)) {
+          onStateChange?.(hostPayload(resolved));
+        }
+        return resolved;
+      });
     },
     [onStateChange]
   );
