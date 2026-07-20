@@ -1,4 +1,4 @@
-import { Input, Label, Loader, Separator } from '@cognite/aura/components';
+import { Label, Loader, Separator } from '@cognite/aura/components';
 import { IconSearch, IconX } from '@tabler/icons-react';
 
 import { ErrorState } from '../../../ui/ErrorState';
@@ -27,7 +27,7 @@ export function AssetSearch({ query, onQueryChange, results, isSearching, error,
       <div className="relative isolate w-full">
         <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-muted-background px-3 transition-colors focus-within:border-border-emphasized focus-within:bg-background">
           <IconSearch className="size-4 shrink-0 text-muted-foreground opacity-50" aria-hidden />
-          <Input
+          <input
             id="asset-search"
             type="text"
             placeholder="Search by tag or name…"
@@ -38,7 +38,7 @@ export function AssetSearch({ query, onQueryChange, results, isSearching, error,
             aria-controls={showDropdown ? RESULTS_LIST_ID : undefined}
             aria-autocomplete="list"
             aria-label="Search assets"
-            className="h-10 min-w-0 flex-1 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
+            className="h-10 min-w-0 flex-1 text-sm text-foreground outline-none placeholder:text-muted-foreground"
           />
           {query.trim().length > 0 && !isSearching && (
             <button

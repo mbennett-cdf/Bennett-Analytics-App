@@ -142,7 +142,7 @@ describe('useViewport', () => {
         clientX: 10,
         clientY: 20,
         preventDefault: vi.fn(),
-      } as Parameters<typeof result.current.handleMouseDown>[0]);
+      } as unknown as Parameters<typeof result.current.handleMouseDown>[0]);
     });
     expect(result.current.cursor).toBe('grabbing');
 

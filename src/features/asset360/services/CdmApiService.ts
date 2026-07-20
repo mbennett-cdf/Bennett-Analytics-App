@@ -1,4 +1,4 @@
-import type { CogniteClient } from '@cognite/sdk';
+import type { CogniteClient, DatapointsQuery, LatestDataBeforeRequest } from '@cognite/sdk';
 
 import {
   MODEL,
@@ -221,7 +221,7 @@ async function retrieveDatapoints(
 ): Promise<DataPoint[]> {
   try {
     const response = await executor.execute(() =>
-      client.datapoints.retrieve({ items, start, end, limit }),
+      client.datapoints.retrieve({ items: items as DatapointsQuery[], start, end, limit }),
     );
     return mapDatapointResponse(response[0]);
   } catch (error) {
@@ -237,8 +237,9 @@ const TAG_SCAN_LIMIT = 200;
 type ListParams = Parameters<CogniteClient['instances']['list']>[0];
 type ListFilter = NonNullable<ListParams['filter']>;
 type QuerySort = NonNullable<ListParams['sort']>;
+type QueryableViewName = 'asset' | 'timeSeries' | 'activity' | 'file';
 
-function viewSelectProperties(viewName: ModelViewName): string[] {
+function viewSelectProperties(viewName: QueryableViewName): string[] {
   return Object.values(MODEL.properties[viewName]);
 }
 
@@ -249,7 +250,7 @@ function viewSelectProperties(viewName: ModelViewName): string[] {
 async function fetchAllQueryNodes(
   client: CogniteClient,
   stepName: string,
-  viewName: ModelViewName,
+  viewName: QueryableViewName,
   filter: ListFilter,
   executor: RetryExecutor,
   options?: { sort?: QuerySort },
@@ -533,7 +534,10 @@ export class CdmApiService implements CdmService {
     for (const item of items) {
       try {
         const latest = await this.executor.execute(() =>
-          this.client.datapoints.retrieveLatest([{ ...item, before: endTime }], { ignoreUnknownIds: true }),
+          this.client.datapoints.retrieveLatest(
+            [{ ...item, before: endTime } as LatestDataBeforeRequest],
+            { ignoreUnknownIds: true },
+          ),
         );
         const points = mapDatapointResponse(latest[0]);
         if (points.length > 0) return points;

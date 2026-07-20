@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect } from 'react';
 
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
-import { formatErrorMessage } from '../../../ui/ErrorState';
+import { formatErrorMessage } from '../../../ui/formatErrorMessage';
 import { useAsset360State } from '../context/Asset360StateProvider';
 import { CdmApiService } from '../services/CdmApiService';
 import type { CdmService } from '../services/CdmService';

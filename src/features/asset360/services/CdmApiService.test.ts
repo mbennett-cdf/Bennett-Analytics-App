@@ -155,7 +155,7 @@ function mockQueryPage(stepName: string, items: unknown[], nextCursor?: string) 
   return {
     items: { [stepName]: items },
     nextCursor: nextCursor ? { [stepName]: nextCursor } : undefined,
-  };
+  } as never;
 }
 
 // ---------------------------------------------------------------------------
@@ -353,8 +353,8 @@ describe(CdmApiService.name, () => {
       };
 
       vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('timeSeries', []));
-      vi.mocked(client.instances.retrieve).mockResolvedValue({ items: [assetNode] });
-      vi.mocked(client.instances.search).mockResolvedValue({ items: [tsNode] });
+      vi.mocked(client.instances.retrieve).mockResolvedValue({ items: [assetNode] } as never);
+      vi.mocked(client.instances.search).mockResolvedValue({ items: [tsNode] } as never);
 
       const results = await service.listTimeSeriesForAsset({ space: 'my_space', externalId: 'LOPRMI10TA243' });
 
@@ -633,8 +633,8 @@ describe(CdmApiService.name, () => {
       };
 
       vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('timeSeries', []));
-      vi.mocked(client.instances.retrieve).mockResolvedValue({ items: [assetNode] });
-      vi.mocked(client.instances.search).mockResolvedValue({ items: [fileNode] });
+      vi.mocked(client.instances.retrieve).mockResolvedValue({ items: [assetNode] } as never);
+      vi.mocked(client.instances.search).mockResolvedValue({ items: [fileNode] } as never);
 
       const results = await service.listFilesForAsset({ space: 'my_space', externalId: 'LOPRFI10LIDI988' });
 
