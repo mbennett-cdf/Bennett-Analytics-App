@@ -1,6 +1,7 @@
-import type { HostAppAPI } from '@cognite/app-sdk';
 import { render, renderHook, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+
+import { makeHostApi } from '../test/hostAppApi';
 
 import { HostApiProvider, useHostApi } from './HostApiContext';
 
@@ -13,7 +14,7 @@ describe('HostApiContext', () => {
   });
 
   it('exposes the host api to children', () => {
-    const api = { getProject: vi.fn() } as Partial<HostAppAPI> as HostAppAPI;
+    const api = makeHostApi();
     function Child() {
       const host = useHostApi();
       return <div>{host ? 'has-api' : 'missing'}</div>;

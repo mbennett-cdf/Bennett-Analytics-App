@@ -236,6 +236,61 @@ const TAG_SCAN_LIMIT = 200;
 
 type ListParams = Parameters<CogniteClient['instances']['list']>[0];
 type ListFilter = NonNullable<ListParams['filter']>;
+type QuerySort = NonNullable<ListParams['sort']>;
+
+function viewSelectProperties(viewName: ModelViewName): string[] {
+  return Object.values(MODEL.properties[viewName]);
+}
+
+/**
+ * Fetches related nodes via instances.query (Elasticsearch-backed reads).
+ * Each page goes through `executor` for per-request concurrency and retry.
+ */
+async function fetchAllQueryNodes(
+  client: CogniteClient,
+  stepName: string,
+  viewName: ModelViewName,
+  filter: ListFilter,
+  executor: RetryExecutor,
+  options?: { sort?: QuerySort },
+): Promise<RawNode[]> {
+  const collected: RawNode[] = [];
+  let cursor: string | undefined;
+  const properties = viewSelectProperties(viewName);
+
+  do {
+    const result = await executor.execute(() =>
+      client.instances.query({
+        with: {
+          [stepName]: {
+            nodes: {
+              filter: {
+                and: [{ hasData: [viewRef(viewName)] }, filter],
+              },
+            },
+            limit: PAGE_SIZE,
+          },
+        },
+        select: {
+          [stepName]: {
+            sources: [
+              {
+                source: viewRef(viewName),
+                properties,
+              },
+            ],
+            ...(options?.sort ? { sort: options.sort } : {}),
+          },
+        },
+        cursors: cursor ? { [stepName]: cursor } : undefined,
+      }),
+    );
+    collected.push(...((result.items[stepName] ?? []) as RawNode[]));
+    cursor = result.nextCursor?.[stepName];
+  } while (cursor && collected.length < MAX_ITEMS);
+
+  return collected;
+}
 
 function caseVariants(value: string): string[] {
   const variants = new Set([value]);
@@ -302,6 +357,41 @@ function mergeTimeSeriesMatches(nodes: RawNode[], asset: CdmAsset, seen: Set<str
   return matched;
 }
 
+function buildFileLookupFilter(identifiers: string[]): ListFilter {
+  const namePath = viewPropertyPath('file', MODEL.properties.file.name);
+  const directoryPath = viewPropertyPath('file', MODEL.properties.file.directory);
+  const orClauses: ListFilter[] = [];
+
+  for (const id of identifiers) {
+    orClauses.push({ equals: { property: ['node', 'externalId'], value: id } });
+    for (const variant of caseVariants(id)) {
+      orClauses.push({ prefix: { property: namePath, value: variant } });
+      orClauses.push({ prefix: { property: ['node', 'externalId'], value: variant } });
+      orClauses.push({ prefix: { property: directoryPath, value: variant } });
+    }
+  }
+
+  return { or: orClauses };
+}
+
+function matchesFileAssetIdentity(file: CdmFile, asset: CdmAsset): boolean {
+  const terms = assetIdentityTerms(asset).map((term) => term.toLowerCase());
+  const fields = [file.externalId, file.name, file.directory ?? ''].map((value) => value.toLowerCase());
+  return terms.some((term) => fields.some((field) => field.includes(term)));
+}
+
+function mergeFileMatches(nodes: RawNode[], asset: CdmAsset, seen: Set<string>): CdmFile[] {
+  const matched: CdmFile[] = [];
+  for (const node of nodes) {
+    const file = nodeToFile(node);
+    const key = `${file.space}/${file.externalId}`;
+    if (seen.has(key) || !matchesFileAssetIdentity(file, asset)) continue;
+    seen.add(key);
+    matched.push(file);
+  }
+  return matched;
+}
+
 function matchesAssetQuery(asset: CdmAsset, query: string): boolean {
   const lower = query.toLowerCase();
   return (
@@ -310,36 +400,6 @@ function matchesAssetQuery(asset: CdmAsset, query: string): boolean {
     asset.description.toLowerCase().includes(lower) ||
     asset.tags.some((tag) => tag.toLowerCase().includes(lower))
   );
-}
-
-/**
- * Fetches all nodes across pagination pages.
- * Each individual page request goes through `executor` so that concurrency
- * control and retry are applied per-request rather than per-loop.
- * This avoids nested runner deadlocks that would arise from wrapping the
- * whole loop in a single executor slot.
- */
-async function fetchAllNodes(
-  client: CogniteClient,
-  baseParams: Omit<ListParams, 'cursor' | 'limit'>,
-  executor: RetryExecutor,
-): Promise<RawNode[]> {
-  const collected: RawNode[] = [];
-  let cursor: string | undefined;
-
-  do {
-    const result = await executor.execute(() =>
-      client.instances.list({
-        ...baseParams,
-        limit: PAGE_SIZE,
-        cursor,
-      }),
-    );
-    collected.push(...(result.items as RawNode[]));
-    cursor = result.nextCursor;
-  } while (cursor && collected.length < MAX_ITEMS);
-
-  return collected;
 }
 
 export class CdmApiService implements CdmService {
@@ -405,16 +465,14 @@ export class CdmApiService implements CdmService {
 
   async listTimeSeriesForAsset(ref: NodeRef): Promise<CdmTimeSeries[]> {
     const assetRef = { space: ref.space, externalId: ref.externalId };
-    const linked = await fetchAllNodes(
+    const linked = await fetchAllQueryNodes(
       this.client,
+      'timeSeries',
+      'timeSeries',
       {
-        instanceType: 'node',
-        sources: [viewSource('timeSeries')],
-        filter: {
-          containsAny: {
-            property: viewPropertyPath('timeSeries', MODEL.properties.timeSeries.assets),
-            values: [assetRef],
-          },
+        containsAny: {
+          property: viewPropertyPath('timeSeries', MODEL.properties.timeSeries.assets),
+          values: [assetRef],
         },
       },
       this.executor,
@@ -489,54 +547,74 @@ export class CdmApiService implements CdmService {
 
   async listActivitiesForAsset(ref: NodeRef): Promise<CdmActivity[]> {
     const assetRef = { space: ref.space, externalId: ref.externalId };
-    const nodes = await fetchAllNodes(
+    const nodes = await fetchAllQueryNodes(
       this.client,
+      'activities',
+      'activity',
       {
-        instanceType: 'node',
-        sources: [viewSource('activity')],
-        filter: {
-          and: [
-            { hasData: [viewRef('activity')] },
-            {
-              containsAny: {
-                property: viewPropertyPath('activity', MODEL.properties.activity.assets),
-                values: [assetRef],
-              },
-            },
-          ],
+        containsAny: {
+          property: viewPropertyPath('activity', MODEL.properties.activity.assets),
+          values: [assetRef],
         },
+      },
+      this.executor,
+      {
         sort: [{
           property: viewPropertyPath('activity', MODEL.properties.activity.startTime),
           direction: 'descending',
           nullsFirst: false,
         }],
       },
-      this.executor,
     );
     return nodes.map(nodeToActivity);
   }
 
   async listFilesForAsset(ref: NodeRef): Promise<CdmFile[]> {
     const assetRef = { space: ref.space, externalId: ref.externalId };
-    const nodes = await fetchAllNodes(
+    const linked = await fetchAllQueryNodes(
       this.client,
+      'files',
+      'file',
       {
-        instanceType: 'node',
-        sources: [viewSource('file')],
-        filter: {
-          and: [
-            { hasData: [viewRef('file')] },
-            {
-              containsAny: {
-                property: viewPropertyPath('file', MODEL.properties.file.assets),
-                values: [assetRef],
-              },
-            },
-          ],
+        containsAny: {
+          property: viewPropertyPath('file', MODEL.properties.file.assets),
+          values: [assetRef],
         },
       },
       this.executor,
     );
-    return nodes.map(nodeToFile);
+    if (linked.length > 0) return linked.map(nodeToFile);
+
+    const asset = await this.getAsset(ref);
+    if (!asset) return [];
+
+    const terms = assetIdentityTerms(asset);
+    if (terms.length === 0) return [];
+
+    const seen = new Set<string>();
+    let results: CdmFile[] = [];
+
+    for (const term of terms) {
+      const searchResult = await this.executor.execute(() =>
+        this.client.instances.search({
+          view: viewRef('file'),
+          query: term,
+          properties: [MODEL.properties.file.name, MODEL.properties.file.description],
+          limit: 100,
+        }),
+      );
+      results = [...results, ...mergeFileMatches(searchResult.items as RawNode[], asset, seen)];
+      if (results.length > 0) return results;
+    }
+
+    const listResult = await this.executor.execute(() =>
+      this.client.instances.list({
+        instanceType: 'node',
+        sources: [viewSource('file')],
+        filter: buildFileLookupFilter(terms),
+        limit: 100,
+      }),
+    );
+    return mergeFileMatches(listResult.items as RawNode[], asset, seen);
   }
 }

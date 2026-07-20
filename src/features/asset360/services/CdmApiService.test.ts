@@ -19,6 +19,7 @@ function makeClient(): CogniteClient {
     instances: {
       search: vi.fn(),
       list: vi.fn(),
+      query: vi.fn(),
       retrieve: vi.fn(),
     },
     datapoints: {
@@ -147,6 +148,13 @@ function makeActivityNode(overrides: Partial<Record<string, unknown>> = {}) {
         },
       },
     },
+  };
+}
+
+function mockQueryPage(stepName: string, items: unknown[], nextCursor?: string) {
+  return {
+    items: { [stepName]: items },
+    nextCursor: nextCursor ? { [stepName]: nextCursor } : undefined,
   };
 }
 
@@ -282,21 +290,33 @@ describe(CdmApiService.name, () => {
   });
 
   describe('listTimeSeriesForAsset', () => {
-    it('filters by containsAny on the assets property', async () => {
-      vi.mocked(client.instances.list).mockResolvedValue({ items: [makeTsNode()] });
+    it('filters by containsAny on the assets property via instances.query', async () => {
+      vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('timeSeries', [makeTsNode()]));
 
       await service.listTimeSeriesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
-      expect(client.instances.list).toHaveBeenCalledWith(
+      expect(client.instances.query).toHaveBeenCalledWith(
         expect.objectContaining({
-          filter: {
-            containsAny: expect.objectContaining({
-              property: ['cdf_cdm', 'CogniteTimeSeries/v1', 'assets'],
-              values: [{ space: 'my_space', externalId: 'PUMP-101' }],
+          with: expect.objectContaining({
+            timeSeries: expect.objectContaining({
+              nodes: expect.objectContaining({
+                filter: expect.objectContaining({
+                  and: expect.arrayContaining([
+                    expect.objectContaining({ hasData: expect.any(Array) }),
+                    {
+                      containsAny: expect.objectContaining({
+                        property: ['cdf_cdm', 'CogniteTimeSeries/v1', 'assets'],
+                        values: [{ space: 'my_space', externalId: 'PUMP-101' }],
+                      }),
+                    },
+                  ]),
+                }),
+              }),
             }),
-          },
+          }),
         })
       );
+      expect(client.instances.list).not.toHaveBeenCalled();
     });
 
     it('falls back to name and externalId matching when the assets relation is missing', async () => {
@@ -332,7 +352,7 @@ describe(CdmApiService.name, () => {
         },
       };
 
-      vi.mocked(client.instances.list).mockResolvedValueOnce({ items: [] });
+      vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('timeSeries', []));
       vi.mocked(client.instances.retrieve).mockResolvedValue({ items: [assetNode] });
       vi.mocked(client.instances.search).mockResolvedValue({ items: [tsNode] });
 
@@ -349,7 +369,7 @@ describe(CdmApiService.name, () => {
     });
 
     it('does not search when linked time series exist', async () => {
-      vi.mocked(client.instances.list).mockResolvedValue({ items: [makeTsNode()] });
+      vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('timeSeries', [makeTsNode()]));
 
       await service.listTimeSeriesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
@@ -358,7 +378,7 @@ describe(CdmApiService.name, () => {
     });
 
     it('parses time series name, unit, and type', async () => {
-      vi.mocked(client.instances.list).mockResolvedValue({ items: [makeTsNode()] });
+      vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('timeSeries', [makeTsNode()]));
 
       const results = await service.listTimeSeriesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
@@ -374,7 +394,7 @@ describe(CdmApiService.name, () => {
     });
 
     it('throws when the API rejects', async () => {
-      vi.mocked(client.instances.list).mockRejectedValue(new Error('Server error'));
+      vi.mocked(client.instances.query).mockRejectedValue(new Error('Server error'));
 
       await expect(
         service.listTimeSeriesForAsset({ space: 'my_space', externalId: 'PUMP-101' })
@@ -490,34 +510,46 @@ describe(CdmApiService.name, () => {
   });
 
   describe('listActivitiesForAsset', () => {
-    it('filters by containsAny on the assets property and sorts descending', async () => {
-      vi.mocked(client.instances.list).mockResolvedValue({ items: [makeActivityNode()] });
+    it('filters by containsAny on the assets property and sorts descending via instances.query', async () => {
+      vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('activities', [makeActivityNode()]));
 
       await service.listActivitiesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
-      expect(client.instances.list).toHaveBeenCalledWith(
+      expect(client.instances.query).toHaveBeenCalledWith(
         expect.objectContaining({
-          filter: expect.objectContaining({
-            and: expect.arrayContaining([
-              expect.objectContaining({
-                containsAny: expect.objectContaining({
-                  property: ['cdf_cdm', 'CogniteActivity/v1', 'assets'],
+          with: expect.objectContaining({
+            activities: expect.objectContaining({
+              nodes: expect.objectContaining({
+                filter: expect.objectContaining({
+                  and: expect.arrayContaining([
+                    expect.objectContaining({ hasData: expect.any(Array) }),
+                    {
+                      containsAny: expect.objectContaining({
+                        property: ['cdf_cdm', 'CogniteActivity/v1', 'assets'],
+                      }),
+                    },
+                  ]),
                 }),
               }),
-            ]),
-          }),
-          sort: expect.arrayContaining([
-            expect.objectContaining({
-              property: ['cdf_cdm', 'CogniteActivity/v1', 'startTime'],
-              direction: 'descending',
             }),
-          ]),
+          }),
+          select: expect.objectContaining({
+            activities: expect.objectContaining({
+              sort: expect.arrayContaining([
+                expect.objectContaining({
+                  property: ['cdf_cdm', 'CogniteActivity/v1', 'startTime'],
+                  direction: 'descending',
+                }),
+              ]),
+            }),
+          }),
         })
       );
+      expect(client.instances.list).not.toHaveBeenCalled();
     });
 
     it('parses activity properties', async () => {
-      vi.mocked(client.instances.list).mockResolvedValue({ items: [makeActivityNode()] });
+      vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('activities', [makeActivityNode()]));
 
       const results = await service.listActivitiesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
@@ -536,28 +568,97 @@ describe(CdmApiService.name, () => {
   });
 
   describe('listFilesForAsset', () => {
-    it('filters by containsAny on the CogniteFile/v1 assets property', async () => {
-      vi.mocked(client.instances.list).mockResolvedValue({ items: [makeFileNode()] });
+    it('filters by containsAny on the CogniteFile/v1 assets property via instances.query', async () => {
+      vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('files', [makeFileNode()]));
 
       await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
-      expect(client.instances.list).toHaveBeenCalledWith(
+      expect(client.instances.query).toHaveBeenCalledWith(
         expect.objectContaining({
-          filter: expect.objectContaining({
-            and: expect.arrayContaining([
-              expect.objectContaining({
-                containsAny: expect.objectContaining({
-                  property: ['cdf_cdm', 'CogniteFile/v1', 'assets'],
+          with: expect.objectContaining({
+            files: expect.objectContaining({
+              nodes: expect.objectContaining({
+                filter: expect.objectContaining({
+                  and: expect.arrayContaining([
+                    {
+                      containsAny: expect.objectContaining({
+                        property: ['cdf_cdm', 'CogniteFile/v1', 'assets'],
+                        values: [{ space: 'my_space', externalId: 'PUMP-101' }],
+                      }),
+                    },
+                  ]),
                 }),
               }),
-            ]),
+            }),
           }),
         })
       );
+      expect(client.instances.list).not.toHaveBeenCalled();
+    });
+
+    it('falls back to name and externalId matching when the assets relation is missing', async () => {
+      const assetNode = {
+        ...makeAssetNode(),
+        externalId: 'LOPRFI10LIDI988',
+        properties: {
+          cdf_cdm: {
+            'CogniteAsset/v1': {
+              name: 'LOPRFI10LIDI988',
+              description: '',
+              tags: [],
+              parent: null,
+              root: null,
+              path: [],
+            },
+          },
+        },
+      };
+      const fileNode = {
+        ...makeFileNode(),
+        externalId: 'LOPRFI10LIDI988-pid',
+        properties: {
+          cdf_cdm: {
+            'CogniteFile/v1': {
+              name: 'LOPRFI10LIDI988 P&ID',
+              description: 'Process diagram',
+              mimeType: 'application/pdf',
+              isUploaded: true,
+              uploadedTime: '2026-05-01T10:00:00Z',
+              category: { space: 'cdf_cdm', externalId: 'piping-diagram' },
+              directory: '/engineering/LOPRFI10LIDI988',
+              assets: [],
+            },
+          },
+        },
+      };
+
+      vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('timeSeries', []));
+      vi.mocked(client.instances.retrieve).mockResolvedValue({ items: [assetNode] });
+      vi.mocked(client.instances.search).mockResolvedValue({ items: [fileNode] });
+
+      const results = await service.listFilesForAsset({ space: 'my_space', externalId: 'LOPRFI10LIDI988' });
+
+      expect(client.instances.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          view: expect.objectContaining({ externalId: 'CogniteFile' }),
+          query: 'LOPRFI10LIDI988',
+        })
+      );
+      expect(results).toHaveLength(1);
+      expect(results[0]?.externalId).toBe('LOPRFI10LIDI988-pid');
+    });
+
+    it('does not search when linked files exist', async () => {
+      vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('files', [makeFileNode()]));
+
+      await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
+
+      expect(client.instances.search).not.toHaveBeenCalled();
+      expect(client.instances.retrieve).not.toHaveBeenCalled();
     });
 
     it('parses file properties including mimeType, isUploaded, uploadedTime, and directory', async () => {
-      vi.mocked(client.instances.list).mockResolvedValue({ items: [makeFileNode()] });
+      vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('files', [makeFileNode()]));
 
       const results = await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
@@ -577,9 +678,9 @@ describe(CdmApiService.name, () => {
     });
 
     it('defaults isUploaded to false when the property is absent', async () => {
-      vi.mocked(client.instances.list).mockResolvedValue({
-        items: [makeFileNode({ isUploaded: undefined })],
-      });
+      vi.mocked(client.instances.query).mockResolvedValue(
+        mockQueryPage('files', [makeFileNode({ isUploaded: undefined })]),
+      );
 
       const [file] = await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
@@ -587,9 +688,9 @@ describe(CdmApiService.name, () => {
     });
 
     it('sets category to null when absent', async () => {
-      vi.mocked(client.instances.list).mockResolvedValue({
-        items: [makeFileNode({ category: undefined })],
-      });
+      vi.mocked(client.instances.query).mockResolvedValue(
+        mockQueryPage('files', [makeFileNode({ category: undefined })]),
+      );
 
       const [file] = await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
@@ -597,7 +698,7 @@ describe(CdmApiService.name, () => {
     });
 
     it('throws when the API rejects', async () => {
-      vi.mocked(client.instances.list).mockRejectedValue(new Error('Server error'));
+      vi.mocked(client.instances.query).mockRejectedValue(new Error('Server error'));
 
       await expect(
         service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' })
@@ -610,16 +711,16 @@ describe(CdmApiService.name, () => {
       const page1Ts = makeTsNode({ name: 'Page1 TS' });
       const page2Ts = { ...makeTsNode(), externalId: 'TS-002', properties: { cdf_cdm: { 'CogniteTimeSeries/v1': { name: 'Page2 TS', description: '', type: 'numeric', unit: null } } } };
 
-      vi.mocked(client.instances.list)
-        .mockResolvedValueOnce({ items: [page1Ts], nextCursor: 'cursor-abc' } as never)
-        .mockResolvedValueOnce({ items: [page2Ts] } as never);
+      vi.mocked(client.instances.query)
+        .mockResolvedValueOnce(mockQueryPage('timeSeries', [page1Ts], 'cursor-abc'))
+        .mockResolvedValueOnce(mockQueryPage('timeSeries', [page2Ts]));
 
       const results = await service.listTimeSeriesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
-      expect(client.instances.list).toHaveBeenCalledTimes(2);
-      expect(client.instances.list).toHaveBeenNthCalledWith(
+      expect(client.instances.query).toHaveBeenCalledTimes(2);
+      expect(client.instances.query).toHaveBeenNthCalledWith(
         2,
-        expect.objectContaining({ cursor: 'cursor-abc' })
+        expect.objectContaining({ cursors: { timeSeries: 'cursor-abc' } })
       );
       expect(results).toHaveLength(2);
       expect(results[0].name).toBe('Page1 TS');
@@ -629,22 +730,22 @@ describe(CdmApiService.name, () => {
     it('follows nextCursor and merges results across pages for listActivitiesForAsset', async () => {
       const page2 = { ...makeActivityNode(), externalId: 'WO-002', properties: { cdf_cdm: { 'CogniteActivity/v1': { name: 'Page2 WO', description: '', startTime: null, endTime: null, scheduledStartTime: null, scheduledEndTime: null } } } };
 
-      vi.mocked(client.instances.list)
-        .mockResolvedValueOnce({ items: [makeActivityNode()], nextCursor: 'cursor-xyz' } as never)
-        .mockResolvedValueOnce({ items: [page2] } as never);
+      vi.mocked(client.instances.query)
+        .mockResolvedValueOnce(mockQueryPage('activities', [makeActivityNode()], 'cursor-xyz'))
+        .mockResolvedValueOnce(mockQueryPage('activities', [page2]));
 
       const results = await service.listActivitiesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
-      expect(client.instances.list).toHaveBeenCalledTimes(2);
+      expect(client.instances.query).toHaveBeenCalledTimes(2);
       expect(results).toHaveLength(2);
     });
 
     it('follows nextCursor and merges results across pages for listFilesForAsset', async () => {
       const page2 = { ...makeFileNode(), externalId: 'FILE-002' };
 
-      vi.mocked(client.instances.list)
-        .mockResolvedValueOnce({ items: [makeFileNode()], nextCursor: 'cursor-123' })
-        .mockResolvedValueOnce({ items: [page2] });
+      vi.mocked(client.instances.query)
+        .mockResolvedValueOnce(mockQueryPage('files', [makeFileNode()], 'cursor-123'))
+        .mockResolvedValueOnce(mockQueryPage('files', [page2]));
 
       const results = await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
@@ -652,24 +753,25 @@ describe(CdmApiService.name, () => {
     });
 
     it('stops fetching when nextCursor is absent', async () => {
-      vi.mocked(client.instances.list).mockResolvedValue({ items: [makeTsNode()] });
+      vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('timeSeries', [makeTsNode()]));
 
       await service.listTimeSeriesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
-      expect(client.instances.list).toHaveBeenCalledTimes(1);
+      expect(client.instances.query).toHaveBeenCalledTimes(1);
     });
 
     it('respects the maxItems cap and stops fetching when reached', async () => {
-      // Simulate a cursor chain that would go on forever — we cap at 1000 items
-      vi.mocked(client.instances.list).mockResolvedValue({
-        items: Array.from({ length: 100 }, (_, i) => ({ ...makeTsNode(), externalId: `TS-${i}` })),
-        nextCursor: 'always-more',
-      });
+      vi.mocked(client.instances.query).mockResolvedValue(
+        mockQueryPage(
+          'timeSeries',
+          Array.from({ length: 100 }, (_, i) => ({ ...makeTsNode(), externalId: `TS-${i}` })),
+          'always-more',
+        ),
+      );
 
       const results = await service.listTimeSeriesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
-      // 1000 / 100 per page = 10 calls
-      expect(client.instances.list).toHaveBeenCalledTimes(10);
+      expect(client.instances.query).toHaveBeenCalledTimes(10);
       expect(results).toHaveLength(1000);
     });
   });
@@ -712,18 +814,15 @@ describe(CdmApiService.name, () => {
       const mockSleep = vi.fn().mockResolvedValue(undefined);
       const retryService = new CdmApiService(client, makeTestRetryExecutor(mockSleep));
 
-      vi.mocked(client.instances.list)
-        // First page attempt → 429
+      vi.mocked(client.instances.query)
         .mockRejectedValueOnce(makeError(429))
-        // First page retry → success with a cursor
-        .mockResolvedValueOnce({ items: [makeTsNode({ name: 'TS-Page1' })], nextCursor: 'c1' } as never)
-        // Second page → success
-        .mockResolvedValueOnce({ items: [makeTsNode({ name: 'TS-Page2' })] } as never);
+        .mockResolvedValueOnce(mockQueryPage('timeSeries', [makeTsNode({ name: 'TS-Page1' })], 'c1'))
+        .mockResolvedValueOnce(mockQueryPage('timeSeries', [makeTsNode({ name: 'TS-Page2' })]));
 
       const results = await retryService.listTimeSeriesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
-      expect(mockSleep).toHaveBeenCalledOnce(); // one retry
-      expect(client.instances.list).toHaveBeenCalledTimes(3); // fail + retry + page 2
+      expect(mockSleep).toHaveBeenCalledOnce();
+      expect(client.instances.query).toHaveBeenCalledTimes(3);
       expect(results).toHaveLength(2);
     });
 

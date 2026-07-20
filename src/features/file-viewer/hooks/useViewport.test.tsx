@@ -1,8 +1,17 @@
 import { act, renderHook } from '@testing-library/react';
-import type { MouseEvent as ReactMouseEvent } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { computeBaseWidth, useViewport } from './useViewport';
+
+function makeResizeObserverEntry(target: Element, size: { width: number; height: number }): ResizeObserverEntry {
+  return {
+    target,
+    contentRect: new DOMRect(0, 0, size.width, size.height),
+    borderBoxSize: [],
+    contentBoxSize: [],
+    devicePixelContentBoxSize: [],
+  };
+}
 
 class FakeResizeObserver {
   callback: ResizeObserverCallback;
@@ -10,13 +19,25 @@ class FakeResizeObserver {
     this.callback = callback;
   }
   observe(target: Element) {
-    this.callback(
-      [{ target, contentRect: { width: 400, height: 300 } } as Partial<ResizeObserverEntry> as ResizeObserverEntry],
-      this as Partial<ResizeObserver> as ResizeObserver
-    );
+    this.callback([makeResizeObserverEntry(target, { width: 400, height: 300 })], this);
   }
   unobserve() {}
   disconnect() {}
+}
+
+function makeCtrlWheelEvent(init: {
+  deltaY: number;
+  clientX: number;
+  clientY: number;
+  preventDefault?: () => void;
+}): WheelEvent {
+  const event = new WheelEvent('wheel', init);
+  Object.defineProperties(event, {
+    ctrlKey: { value: true },
+    metaKey: { value: false },
+    preventDefault: { value: init.preventDefault ?? vi.fn() },
+  });
+  return event;
 }
 
 describe('computeBaseWidth', () => {
@@ -101,15 +122,12 @@ describe('useViewport', () => {
 
     act(() => {
       listeners.get('wheel')?.(
-        {
-          ctrlKey: true,
-          metaKey: false,
+        makeCtrlWheelEvent({
           deltaY: -10,
-          deltaX: 0,
           clientX: 100,
           clientY: 100,
           preventDefault: vi.fn(),
-        } as Partial<WheelEvent> as WheelEvent
+        })
       );
     });
     expect(result.current.currentZoom).toBeGreaterThan(1);
@@ -124,7 +142,7 @@ describe('useViewport', () => {
         clientX: 10,
         clientY: 20,
         preventDefault: vi.fn(),
-      } as Partial<ReactMouseEvent> as ReactMouseEvent);
+      } as Parameters<typeof result.current.handleMouseDown>[0]);
     });
     expect(result.current.cursor).toBe('grabbing');
 

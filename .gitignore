@@ -18,6 +18,7 @@ certificates
 # Editor directories
 .vscode
 .idea
+client_creds.md
 
 # OS files
 .DS_Store

@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { makeFetchResponse } from '../../../test/fetch';
 import type { UseDocumentAnnotationsResult } from '../types';
 
 import { CogniteFileViewer, FileViewerContext } from './CogniteFileViewer';
@@ -51,10 +52,12 @@ describe('CogniteFileViewer', () => {
   });
 
   it('shows loading then text content for text urls', async () => {
-    vi.mocked(globalThis.fetch).mockResolvedValue({
-      ok: true,
-      text: async () => 'hello world',
-    } as Response);
+    vi.mocked(globalThis.fetch).mockResolvedValue(
+      makeFetchResponse({
+        ok: true,
+        text: async () => 'hello world',
+      })
+    );
 
     render(
       withStubAnnotations(
@@ -66,10 +69,12 @@ describe('CogniteFileViewer', () => {
   });
 
   it('shows default error when text fetch fails', async () => {
-    vi.mocked(globalThis.fetch).mockResolvedValue({
-      ok: false,
-      status: 500,
-    } as Response);
+    vi.mocked(globalThis.fetch).mockResolvedValue(
+      makeFetchResponse({
+        ok: false,
+        status: 500,
+      })
+    );
 
     render(
       withStubAnnotations(
@@ -121,10 +126,12 @@ describe('CogniteFileViewer', () => {
   });
 
   it('renders image after blob fetch and load', async () => {
-    vi.mocked(globalThis.fetch).mockResolvedValue({
-      ok: true,
-      blob: async () => new Blob(['img'], { type: 'image/png' }),
-    } as Response);
+    vi.mocked(globalThis.fetch).mockResolvedValue(
+      makeFetchResponse({
+        ok: true,
+        blob: async () => new Blob(['img'], { type: 'image/png' }),
+      })
+    );
 
     render(
       withStubAnnotations(
