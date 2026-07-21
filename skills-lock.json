@@ -1,6 +1,12 @@
 {
   "version": 1,
   "skills": {
+    "call-cognite-function": {
+      "source": "cognitedata/builder-skills",
+      "sourceType": "github",
+      "skillPath": "skills/call-cognite-function/SKILL.md",
+      "computedHash": "5f223ab11013e0107cd8d07afbf3eb8a1a36f7c432f1e4dd0d8519a709098618"
+    },
     "code-quality": {
       "source": "cognitedata/builder-skills",
       "sourceType": "github",
