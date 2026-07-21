@@ -23,7 +23,7 @@
     "setup-https": "npx @cognite/cli@latest apps setup-https"
   },
   "dependencies": {
-    "@cognite/app-sdk": "^0.8.0",
+    "@cognite/app-sdk": "^0.8.2",
     "@cognite/aura": "^0.2.0",
     "@cognite/sdk": "^10.10.0",
     "@tabler/icons-react": "^3.35.0",

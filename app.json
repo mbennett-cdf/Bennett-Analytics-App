@@ -2,7 +2,7 @@
   "name": "Bennett Analytics App",
   "description": "analytics dashboard",
   "externalId": "bennett-analytics-app",
-  "versionTag": "0.0.1",
+  "versionTag": "1.0.1",
   "infra": "appsApi",
   "deployments": [
     {
