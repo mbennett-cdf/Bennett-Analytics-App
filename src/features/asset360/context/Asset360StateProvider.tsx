@@ -3,9 +3,12 @@ import type { ReactNode } from 'react';
 
 import type { NodeRef } from '../services/types';
 
+export type Asset360DataTab = 'time-series' | 'activities' | 'documents';
+
 export interface Asset360State {
   query: string;
   selectedAsset: NodeRef | null;
+  activeDataTab: Asset360DataTab;
   activeTimeSeries: NodeRef | null;
   selectedFile: NodeRef | null;
 }
@@ -13,9 +16,14 @@ export interface Asset360State {
 const DEFAULT_STATE: Asset360State = {
   query: '',
   selectedAsset: null,
+  activeDataTab: 'time-series',
   activeTimeSeries: null,
   selectedFile: null,
 };
+
+function isDataTab(v: unknown): v is Asset360DataTab {
+  return v === 'time-series' || v === 'activities' || v === 'documents';
+}
 
 type SetAsset360State = Asset360State | ((prev: Asset360State) => Asset360State);
 
@@ -35,6 +43,7 @@ function parseState(raw: string | undefined): Asset360State {
     return {
       query: typeof p.query === 'string' ? p.query : '',
       selectedAsset: isNodeRef(p.selectedAsset) ? p.selectedAsset : null,
+      activeDataTab: isDataTab(p.activeDataTab) ? p.activeDataTab : 'time-series',
       activeTimeSeries: isNodeRef(p.activeTimeSeries) ? p.activeTimeSeries : null,
       selectedFile: isNodeRef(p.selectedFile) ? p.selectedFile : null,
     };
@@ -47,6 +56,7 @@ function hostPayload(state: Asset360State): string {
   return JSON.stringify({
     query: '',
     selectedAsset: state.selectedAsset,
+    activeDataTab: state.activeDataTab,
     activeTimeSeries: state.activeTimeSeries,
     selectedFile: state.selectedFile,
   });
@@ -56,6 +66,7 @@ function hostFieldsChanged(prev: Asset360State, next: Asset360State): boolean {
   return (
     prev.selectedAsset?.space !== next.selectedAsset?.space ||
     prev.selectedAsset?.externalId !== next.selectedAsset?.externalId ||
+    prev.activeDataTab !== next.activeDataTab ||
     prev.activeTimeSeries?.space !== next.activeTimeSeries?.space ||
     prev.activeTimeSeries?.externalId !== next.activeTimeSeries?.externalId ||
     prev.selectedFile?.space !== next.selectedFile?.space ||

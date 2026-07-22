@@ -73,7 +73,14 @@ export function Asset360View() {
             <Separator />
 
             <Card>
-              <Tabs defaultValue="time-series">
+              <Tabs
+                value={vm.activeDataTab}
+                onValueChange={(tab) => {
+                  if (tab === 'time-series' || tab === 'activities' || tab === 'documents') {
+                    vm.setActiveDataTab(tab);
+                  }
+                }}
+              >
                 <AuraCardHeader>
                   <CardHeaderStart>
                     <CardTitle as="h3">Data</CardTitle>
