@@ -129,10 +129,19 @@ export function useAsset360ViewModel(): Asset360ViewModel {
     enabled: searchKey !== null,
   });
 
+  const assetFromSearch =
+    selectedAsset === null
+      ? undefined
+      : searchQuery.data?.find(
+          (asset) =>
+            asset.space === selectedAsset.space && asset.externalId === selectedAsset.externalId,
+        );
+
   const assetQuery = useQuery({
     queryKey: ['cdm', 'asset', selectedAsset?.space, selectedAsset?.externalId],
     queryFn: () => service.getAsset(selectedAsset!),
     enabled: selectedAsset !== null,
+    placeholderData: assetFromSearch,
   });
 
   const tsQuery = useQuery({
@@ -183,7 +192,7 @@ export function useAsset360ViewModel(): Asset360ViewModel {
     selectedAsset,
     selectAsset,
     asset: assetQuery.data ?? null,
-    isLoadingAsset: assetQuery.isFetching,
+    isLoadingAsset: assetQuery.isLoading,
     assetError: assetQuery.error ? String(assetQuery.error) : null,
 
     timeSeries: tsQuery.data ?? [],
