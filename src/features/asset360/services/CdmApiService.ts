@@ -20,7 +20,18 @@ type RawNode = {
 };
 
 function prop(node: RawNode, view: ViewIdentity, field: string): unknown {
-  return node.properties?.[view.space]?.[`${view.externalId}/${view.version}`]?.[field];
+  const versionedKey = `${view.externalId}/${view.version}`;
+  const direct = node.properties?.[view.space]?.[versionedKey]?.[field];
+  if (direct !== undefined) return direct;
+
+  const spaceProps = node.properties?.[view.space];
+  if (!spaceProps) return undefined;
+  for (const viewProps of Object.values(spaceProps)) {
+    if (viewProps && typeof viewProps === 'object' && field in viewProps) {
+      return viewProps[field];
+    }
+  }
+  return undefined;
 }
 
 function toStr(v: unknown): string {
@@ -293,6 +304,40 @@ async function fetchAllQueryNodes(
   return collected;
 }
 
+async function fetchQueryNodeByRef(
+  client: CogniteClient,
+  stepName: string,
+  viewName: QueryableViewName,
+  ref: NodeRef,
+  executor: RetryExecutor,
+): Promise<RawNode | null> {
+  const properties = viewSelectProperties(viewName);
+  const result = await executor.execute(() =>
+    client.instances.query({
+      with: {
+        [stepName]: {
+          nodes: {
+            filter: {
+              and: [
+                { hasData: [viewRef(viewName)] },
+                { equals: { property: ['node', 'space'], value: ref.space } },
+                { equals: { property: ['node', 'externalId'], value: ref.externalId } },
+              ],
+            },
+          },
+          limit: 1,
+        },
+      },
+      select: {
+        [stepName]: {
+          sources: [{ source: viewRef(viewName), properties }],
+        },
+      },
+    }),
+  );
+  return (result.items[stepName]?.[0] as RawNode | undefined) ?? null;
+}
+
 function caseVariants(value: string): string[] {
   const variants = new Set([value]);
   variants.add(value.toUpperCase());
@@ -453,15 +498,9 @@ export class CdmApiService implements CdmService {
   }
 
   async getAsset(ref: NodeRef): Promise<CdmAsset | null> {
-    const result = await this.executor.execute(() =>
-      this.client.instances.retrieve({
-        items: [{ instanceType: 'node', externalId: ref.externalId, space: ref.space }],
-        sources: [viewSource('asset')],
-      }),
-    );
-    const node = result.items[0];
+    const node = await fetchQueryNodeByRef(this.client, 'asset', 'asset', ref, this.executor);
     if (!node) return null;
-    return nodeToAsset(node as RawNode);
+    return nodeToAsset(node);
   }
 
   async listTimeSeriesForAsset(ref: NodeRef): Promise<CdmTimeSeries[]> {

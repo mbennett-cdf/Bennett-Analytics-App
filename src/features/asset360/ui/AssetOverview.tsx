@@ -43,6 +43,10 @@ function SkeletonOverview() {
   );
 }
 
+function formatNodeRef(ref: { space: string; externalId: string }): string {
+  return `${ref.externalId} (${ref.space})`;
+}
+
 function buildBreadcrumbItems(asset: CdmAsset): string[] {
   const parts: string[] = [];
   const seen = new Set<string>();
@@ -71,17 +75,29 @@ export function AssetOverview({ asset, isLoading, error }: AssetOverviewProps) {
 
   if (!asset) return null;
 
+  const displayName = asset.name || asset.externalId;
   const breadcrumbItems = buildBreadcrumbItems(asset);
+  const detailRows: { label: string; value: string }[] = [
+    { label: 'External ID', value: asset.externalId },
+    { label: 'Space', value: asset.space },
+  ];
+  if (asset.parent) detailRows.push({ label: 'Parent', value: formatNodeRef(asset.parent) });
+  if (asset.root) detailRows.push({ label: 'Root', value: formatNodeRef(asset.root) });
 
   return (
-    <Card aria-label={`Asset overview for ${asset.name}`}>
+    <Card aria-label={`Asset overview for ${displayName}`}>
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-2">
             <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-decorative-background-fjord text-decorative-foreground-fjord">
               <IconBuilding className="size-4" aria-hidden />
             </div>
-            <CardTitle as="h2">{asset.name}</CardTitle>
+            <div>
+              <CardTitle as="h2">{displayName}</CardTitle>
+              {asset.name && asset.name !== asset.externalId && (
+                <p className="text-xs text-muted-foreground">{asset.externalId}</p>
+              )}
+            </div>
           </div>
 
           {asset.tags.length > 0 && (
@@ -96,12 +112,9 @@ export function AssetOverview({ asset, isLoading, error }: AssetOverviewProps) {
         </div>
       </CardHeader>
 
-      <CardContent>
+      <CardContent className="flex flex-col gap-3">
         {asset.description && (
-          <>
-            <p className="text-sm text-secondary-foreground">{asset.description}</p>
-            <Separator className="my-3" />
-          </>
+          <p className="text-sm text-secondary-foreground">{asset.description}</p>
         )}
 
         {breadcrumbItems.length > 1 && (
@@ -109,15 +122,24 @@ export function AssetOverview({ asset, isLoading, error }: AssetOverviewProps) {
             <BreadcrumbList>
               {breadcrumbItems.map((item, i) => (
                 <BreadcrumbItem key={item}>
-                  <BreadcrumbPage>
-                    {item}
-                  </BreadcrumbPage>
+                  <BreadcrumbPage>{item}</BreadcrumbPage>
                   {i < breadcrumbItems.length - 1 && <BreadcrumbSeparator />}
                 </BreadcrumbItem>
               ))}
             </BreadcrumbList>
           </Breadcrumb>
         )}
+
+        {(asset.description || breadcrumbItems.length > 1) && <Separator />}
+
+        <dl className="grid gap-2 text-sm" aria-label="Asset properties">
+          {detailRows.map((row) => (
+            <div key={row.label} className="grid grid-cols-[7rem_1fr] gap-2">
+              <dt className="text-muted-foreground">{row.label}</dt>
+              <dd className="font-mono text-xs break-all">{row.value}</dd>
+            </div>
+          ))}
+        </dl>
       </CardContent>
     </Card>
   );

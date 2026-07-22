@@ -267,25 +267,70 @@ describe(CdmApiService.name, () => {
   });
 
   describe('getAsset', () => {
-    it('retrieves the asset by space + externalId', async () => {
-      vi.mocked(client.instances.retrieve).mockResolvedValue({ items: [makeAssetNode()] });
+    it('queries the asset by space + externalId with explicit properties', async () => {
+      vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('asset', [makeAssetNode()]));
 
       const result = await service.getAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
-      expect(client.instances.retrieve).toHaveBeenCalledWith(
+      expect(client.instances.query).toHaveBeenCalledWith(
         expect.objectContaining({
-          items: [{ instanceType: 'node', space: 'my_space', externalId: 'PUMP-101' }],
-        })
+          with: expect.objectContaining({
+            asset: expect.objectContaining({
+              nodes: expect.objectContaining({
+                filter: expect.objectContaining({
+                  and: expect.arrayContaining([
+                    expect.objectContaining({ hasData: expect.any(Array) }),
+                    { equals: { property: ['node', 'space'], value: 'my_space' } },
+                    { equals: { property: ['node', 'externalId'], value: 'PUMP-101' } },
+                  ]),
+                }),
+              }),
+            }),
+          }),
+          select: expect.objectContaining({
+            asset: expect.objectContaining({
+              sources: [
+                expect.objectContaining({
+                  source: expect.objectContaining({ externalId: 'CogniteAsset' }),
+                  properties: expect.arrayContaining(['name', 'description', 'tags', 'parent', 'root', 'path']),
+                }),
+              ],
+            }),
+          }),
+        }),
       );
+      expect(client.instances.retrieve).not.toHaveBeenCalled();
       expect(result?.name).toBe('PUMP-101');
     });
 
     it('returns null when no item found', async () => {
-      vi.mocked(client.instances.retrieve).mockResolvedValue({ items: [] });
+      vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('asset', []));
 
       const result = await service.getAsset({ space: 'my_space', externalId: 'MISSING' });
 
       expect(result).toBeNull();
+    });
+
+    it('parses properties from implementing views when CogniteAsset path is absent', async () => {
+      const node = {
+        ...makeAssetNode(),
+        properties: {
+          cdf_cdm: {
+            'CustomAsset/v1': {
+              name: 'Custom pump',
+              description: 'From extended view',
+              tags: ['custom'],
+            },
+          },
+        },
+      };
+      vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('asset', [node]));
+
+      const result = await service.getAsset({ space: 'my_space', externalId: 'PUMP-101' });
+
+      expect(result?.name).toBe('Custom pump');
+      expect(result?.description).toBe('From extended view');
+      expect(result?.tags).toEqual(['custom']);
     });
   });
 
@@ -352,8 +397,9 @@ describe(CdmApiService.name, () => {
         },
       };
 
-      vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('timeSeries', []));
-      vi.mocked(client.instances.retrieve).mockResolvedValue({ items: [assetNode] } as never);
+      vi.mocked(client.instances.query)
+        .mockResolvedValueOnce(mockQueryPage('timeSeries', []))
+        .mockResolvedValueOnce(mockQueryPage('asset', [assetNode]));
       vi.mocked(client.instances.search).mockResolvedValue({ items: [tsNode] } as never);
 
       const results = await service.listTimeSeriesForAsset({ space: 'my_space', externalId: 'LOPRMI10TA243' });
@@ -632,8 +678,9 @@ describe(CdmApiService.name, () => {
         },
       };
 
-      vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('timeSeries', []));
-      vi.mocked(client.instances.retrieve).mockResolvedValue({ items: [assetNode] } as never);
+      vi.mocked(client.instances.query)
+        .mockResolvedValueOnce(mockQueryPage('files', []))
+        .mockResolvedValueOnce(mockQueryPage('asset', [assetNode]));
       vi.mocked(client.instances.search).mockResolvedValue({ items: [fileNode] } as never);
 
       const results = await service.listFilesForAsset({ space: 'my_space', externalId: 'LOPRFI10LIDI988' });
@@ -800,13 +847,13 @@ describe(CdmApiService.name, () => {
       const mockSleep = vi.fn().mockResolvedValue(undefined);
       const retryService = new CdmApiService(client, makeTestRetryExecutor(mockSleep));
 
-      vi.mocked(client.instances.retrieve)
+      vi.mocked(client.instances.query)
         .mockRejectedValueOnce(makeError(429))
-        .mockResolvedValue({ items: [makeAssetNode()] });
+        .mockResolvedValue(mockQueryPage('asset', [makeAssetNode()]));
 
       await retryService.getAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
-      expect(client.instances.retrieve).toHaveBeenCalledTimes(2);
+      expect(client.instances.query).toHaveBeenCalledTimes(2);
       expect(mockSleep).toHaveBeenCalledOnce();
     });
 
