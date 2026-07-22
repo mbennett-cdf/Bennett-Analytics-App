@@ -357,24 +357,23 @@ async function fetchLinkedFilesViaList(
   const assetsPath = viewPropertyPath('file', MODEL.properties.file.assets);
   const collected: RawNode[] = [];
   let cursor: string | undefined;
+  const andFilters: ListFilter[] = [{ hasData: [viewRef('file')] }];
+  if (options?.space) {
+    andFilters.push({ equals: { property: ['node', 'space'], value: options.space } });
+  }
+  andFilters.push({
+    containsAny: {
+      property: assetsPath,
+      values: [ref],
+    },
+  });
 
   do {
     const result = await executor.execute(() =>
       client.instances.list({
         instanceType: 'node',
-        ...(options?.space ? { space: options.space } : {}),
         sources: [viewSource('file')],
-        filter: {
-          and: [
-            { hasData: [viewRef('file')] },
-            {
-              containsAny: {
-                property: assetsPath,
-                values: [ref],
-              },
-            },
-          ],
-        },
+        filter: { and: andFilters },
         limit: PAGE_SIZE,
         ...(cursor ? { cursor } : {}),
       }),
@@ -425,9 +424,13 @@ async function fetchFilesInSpaceReferencingAsset(
     const result = await executor.execute(() =>
       client.instances.list({
         instanceType: 'node',
-        space: ref.space,
         sources: [viewSource('file')],
-        filter: { hasData: [viewRef('file')] },
+        filter: {
+          and: [
+            { hasData: [viewRef('file')] },
+            { equals: { property: ['node', 'space'], value: ref.space } },
+          ],
+        },
         limit: PAGE_SIZE,
         ...(cursor ? { cursor } : {}),
       }),

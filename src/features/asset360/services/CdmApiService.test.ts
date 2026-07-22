@@ -622,11 +622,11 @@ describe(CdmApiService.name, () => {
       expect(client.instances.list).toHaveBeenCalledWith(
         expect.objectContaining({
           instanceType: 'node',
-          space: 'my_space',
           sources: [expect.objectContaining({ source: expect.objectContaining({ externalId: 'CogniteFile' }) })],
           filter: expect.objectContaining({
             and: expect.arrayContaining([
               expect.objectContaining({ hasData: expect.any(Array) }),
+              { equals: { property: ['node', 'space'], value: 'my_space' } },
               {
                 containsAny: expect.objectContaining({
                   property: ['cdf_cdm', 'CogniteFile/v1', 'assets'],
