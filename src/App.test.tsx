@@ -57,6 +57,7 @@ describe('App', () => {
     const initial = JSON.stringify({
       query: '',
       selectedAsset: { space: 's', externalId: 'PUMP-101' },
+      activeDataTab: 'time-series',
       activeTimeSeries: null,
     });
     const deps: AppDeps = {

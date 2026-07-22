@@ -50,9 +50,14 @@ export function DocumentsPanel({ files, isLoading, error, onPreview }: Documents
 
   if (files.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-3 py-10 text-muted-foreground">
+      <div className="flex flex-col items-center gap-3 px-4 py-10 text-center text-muted-foreground">
         <IconFile className="size-8 opacity-40" aria-hidden />
         <p className="text-sm">No documents found for this asset</p>
+        <p className="max-w-md text-xs text-muted-foreground">
+          Documents must be <code className="text-foreground">CogniteFile</code> instances with an{' '}
+          <code className="text-foreground">assets</code> relation pointing at this asset (same space
+          and external ID). Link files to the asset, not to individual time series.
+        </p>
       </div>
     );
   }

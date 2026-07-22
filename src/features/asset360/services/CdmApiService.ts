@@ -20,7 +20,18 @@ type RawNode = {
 };
 
 function prop(node: RawNode, view: ViewIdentity, field: string): unknown {
-  return node.properties?.[view.space]?.[`${view.externalId}/${view.version}`]?.[field];
+  const versionedKey = `${view.externalId}/${view.version}`;
+  const direct = node.properties?.[view.space]?.[versionedKey]?.[field];
+  if (direct !== undefined) return direct;
+
+  const spaceProps = node.properties?.[view.space];
+  if (!spaceProps) return undefined;
+  for (const viewProps of Object.values(spaceProps)) {
+    if (viewProps && typeof viewProps === 'object' && field in viewProps) {
+      return viewProps[field];
+    }
+  }
+  return undefined;
 }
 
 function toStr(v: unknown): string {
@@ -293,6 +304,143 @@ async function fetchAllQueryNodes(
   return collected;
 }
 
+async function fetchQueryNodeByRef(
+  client: CogniteClient,
+  stepName: string,
+  viewName: QueryableViewName,
+  ref: NodeRef,
+  executor: RetryExecutor,
+): Promise<RawNode | null> {
+  const properties = viewSelectProperties(viewName);
+  const result = await executor.execute(() =>
+    client.instances.query({
+      with: {
+        [stepName]: {
+          nodes: {
+            filter: {
+              and: [
+                { hasData: [viewRef(viewName)] },
+                { equals: { property: ['node', 'space'], value: ref.space } },
+                { equals: { property: ['node', 'externalId'], value: ref.externalId } },
+              ],
+            },
+          },
+          limit: 1,
+        },
+      },
+      select: {
+        [stepName]: {
+          sources: [{ source: viewRef(viewName), properties }],
+        },
+      },
+    }),
+  );
+  return (result.items[stepName]?.[0] as RawNode | undefined) ?? null;
+}
+
+function fileReferencesAsset(node: RawNode, ref: NodeRef): boolean {
+  const view = viewIdentity('file');
+  const linked = toNodeRefArr(prop(node, view, MODEL.properties.file.assets));
+  return linked.some(
+    (assetRef) =>
+      assetRef.externalId === ref.externalId &&
+      (assetRef.space === ref.space || assetRef.space.length === 0),
+  );
+}
+
+async function fetchLinkedFilesViaList(
+  client: CogniteClient,
+  ref: NodeRef,
+  executor: RetryExecutor,
+  options?: { space?: string },
+): Promise<RawNode[]> {
+  const assetsPath = viewPropertyPath('file', MODEL.properties.file.assets);
+  const collected: RawNode[] = [];
+  let cursor: string | undefined;
+
+  do {
+    const result = await executor.execute(() =>
+      client.instances.list({
+        instanceType: 'node',
+        ...(options?.space ? { space: options.space } : {}),
+        sources: [viewSource('file')],
+        filter: {
+          and: [
+            { hasData: [viewRef('file')] },
+            {
+              containsAny: {
+                property: assetsPath,
+                values: [ref],
+              },
+            },
+          ],
+        },
+        limit: PAGE_SIZE,
+        ...(cursor ? { cursor } : {}),
+      }),
+    );
+    collected.push(...((result.items ?? []) as RawNode[]));
+    cursor = result.nextCursor;
+  } while (cursor && collected.length < MAX_ITEMS);
+
+  return collected;
+}
+
+async function fetchLinkedFilesViaSearch(
+  client: CogniteClient,
+  ref: NodeRef,
+  executor: RetryExecutor,
+): Promise<RawNode[]> {
+  const assetsPath = viewPropertyPath('file', MODEL.properties.file.assets);
+  const result = await executor.execute(() =>
+    client.instances.search({
+      view: viewRef('file'),
+      query: ref.externalId,
+      filter: {
+        and: [
+          { hasData: [viewRef('file')] },
+          {
+            containsAny: {
+              property: assetsPath,
+              values: [ref],
+            },
+          },
+        ],
+      },
+      limit: MAX_ITEMS,
+    }),
+  );
+  return (result.items ?? []) as RawNode[];
+}
+
+async function fetchFilesInSpaceReferencingAsset(
+  client: CogniteClient,
+  ref: NodeRef,
+  executor: RetryExecutor,
+): Promise<RawNode[]> {
+  const collected: RawNode[] = [];
+  let cursor: string | undefined;
+
+  do {
+    const result = await executor.execute(() =>
+      client.instances.list({
+        instanceType: 'node',
+        space: ref.space,
+        sources: [viewSource('file')],
+        filter: { hasData: [viewRef('file')] },
+        limit: PAGE_SIZE,
+        ...(cursor ? { cursor } : {}),
+      }),
+    );
+    collected.push(
+      ...((result.items ?? []) as RawNode[]).filter((node) => fileReferencesAsset(node, ref)),
+    );
+    cursor = result.nextCursor;
+  } while (cursor && collected.length < MAX_ITEMS);
+
+  return collected;
+}
+
 function caseVariants(value: string): string[] {
   const variants = new Set([value]);
   variants.add(value.toUpperCase());
@@ -453,15 +601,9 @@ export class CdmApiService implements CdmService {
   }
 
   async getAsset(ref: NodeRef): Promise<CdmAsset | null> {
-    const result = await this.executor.execute(() =>
-      this.client.instances.retrieve({
-        items: [{ instanceType: 'node', externalId: ref.externalId, space: ref.space }],
-        sources: [viewSource('asset')],
-      }),
-    );
-    const node = result.items[0];
+    const node = await fetchQueryNodeByRef(this.client, 'asset', 'asset', ref, this.executor);
     if (!node) return null;
-    return nodeToAsset(node as RawNode);
+    return nodeToAsset(node);
   }
 
   async listTimeSeriesForAsset(ref: NodeRef): Promise<CdmTimeSeries[]> {
@@ -574,20 +716,17 @@ export class CdmApiService implements CdmService {
   }
 
   async listFilesForAsset(ref: NodeRef): Promise<CdmFile[]> {
-    const assetRef = { space: ref.space, externalId: ref.externalId };
-    const linked = await fetchAllQueryNodes(
-      this.client,
-      'files',
-      'file',
-      {
-        containsAny: {
-          property: viewPropertyPath('file', MODEL.properties.file.assets),
-          values: [assetRef],
-        },
-      },
-      this.executor,
-    );
-    if (linked.length > 0) return linked.map(nodeToFile);
+    const linkedStrategies = [
+      () => fetchLinkedFilesViaList(this.client, ref, this.executor, { space: ref.space }),
+      () => fetchLinkedFilesViaList(this.client, ref, this.executor),
+      () => fetchLinkedFilesViaSearch(this.client, ref, this.executor),
+      () => fetchFilesInSpaceReferencingAsset(this.client, ref, this.executor),
+    ];
+
+    for (const loadLinked of linkedStrategies) {
+      const linked = await loadLinked();
+      if (linked.length > 0) return linked.map(nodeToFile);
+    }
 
     const asset = await this.getAsset(ref);
     if (!asset) return [];

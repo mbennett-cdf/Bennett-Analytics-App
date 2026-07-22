@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect } from 'react';
 
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { formatErrorMessage } from '../../../ui/formatErrorMessage';
-import { useAsset360State } from '../context/Asset360StateProvider';
+import { useAsset360State, type Asset360DataTab } from '../context/Asset360StateProvider';
 import { CdmApiService } from '../services/CdmApiService';
 import type { CdmService } from '../services/CdmService';
 import type { CdmAsset, CdmFile, CdmTimeSeries, CdmActivity, DataPoint, NodeRef } from '../services/types';
@@ -30,6 +30,8 @@ export interface Asset360ViewModel {
 
   activeTimeSeries: NodeRef | null;
   selectTimeSeries: (ref: NodeRef | null) => void;
+  activeDataTab: Asset360DataTab;
+  setActiveDataTab: (tab: Asset360DataTab) => void;
   datapoints: DataPoint[];
   isLoadingDatapoints: boolean;
   datapointsError: string | null;
@@ -62,7 +64,7 @@ export function useAsset360ViewModel(): Asset360ViewModel {
   const { useCdmService } = useContext(Asset360ViewModelContext);
   const service = useCdmService();
   const { state, setState } = useAsset360State();
-  const { query, selectedAsset, activeTimeSeries, selectedFile } = state;
+  const { query, selectedAsset, activeDataTab, activeTimeSeries, selectedFile } = state;
 
   const setQuery = useCallback(
     (q: string) =>
@@ -70,21 +72,34 @@ export function useAsset360ViewModel(): Asset360ViewModel {
         ...prev,
         query: q,
         selectedAsset: null,
+        activeDataTab: 'time-series',
         activeTimeSeries: null,
         selectedFile: null,
       })),
     [setState]
   );
 
-  // Single atomic update: select an asset and clear the search query together.
   const selectAssetFromSearch = useCallback(
-    (ref: NodeRef) => setState({ query: '', selectedAsset: ref, activeTimeSeries: null, selectedFile: null }),
+    (ref: NodeRef) =>
+      setState({
+        query: '',
+        selectedAsset: ref,
+        activeDataTab: 'time-series',
+        activeTimeSeries: null,
+        selectedFile: null,
+      }),
     [setState]
   );
 
   const selectAsset = useCallback(
     (ref: NodeRef | null) =>
-      setState((prev) => ({ ...prev, selectedAsset: ref, activeTimeSeries: null, selectedFile: null })),
+      setState((prev) => ({
+        ...prev,
+        selectedAsset: ref,
+        activeDataTab: 'time-series',
+        activeTimeSeries: null,
+        selectedFile: null,
+      })),
     [setState]
   );
 
@@ -95,6 +110,11 @@ export function useAsset360ViewModel(): Asset360ViewModel {
 
   const selectFile = useCallback(
     (ref: NodeRef | null) => setState((prev) => ({ ...prev, selectedFile: ref })),
+    [setState]
+  );
+
+  const setActiveDataTab = useCallback(
+    (tab: Asset360DataTab) => setState((prev) => ({ ...prev, activeDataTab: tab })),
     [setState]
   );
 
@@ -109,10 +129,19 @@ export function useAsset360ViewModel(): Asset360ViewModel {
     enabled: searchKey !== null,
   });
 
+  const assetFromSearch =
+    selectedAsset === null
+      ? undefined
+      : searchQuery.data?.find(
+          (asset) =>
+            asset.space === selectedAsset.space && asset.externalId === selectedAsset.externalId,
+        );
+
   const assetQuery = useQuery({
     queryKey: ['cdm', 'asset', selectedAsset?.space, selectedAsset?.externalId],
     queryFn: () => service.getAsset(selectedAsset!),
     enabled: selectedAsset !== null,
+    placeholderData: assetFromSearch,
   });
 
   const tsQuery = useQuery({
@@ -123,20 +152,14 @@ export function useAsset360ViewModel(): Asset360ViewModel {
 
   useEffect(() => {
     const series = tsQuery.data;
-    if (!series?.length) return;
+    if (!series?.length || activeTimeSeries === null) return;
 
-    const activeStillValid =
-      activeTimeSeries !== null &&
-      series.some(
-        (ts) => ts.space === activeTimeSeries.space && ts.externalId === activeTimeSeries.externalId,
-      );
+    const activeStillValid = series.some(
+      (ts) => ts.space === activeTimeSeries.space && ts.externalId === activeTimeSeries.externalId,
+    );
     if (activeStillValid) return;
 
-    const first = series[0]!;
-    setState((prev) => ({
-      ...prev,
-      activeTimeSeries: { space: first.space, externalId: first.externalId },
-    }));
+    setState((prev) => ({ ...prev, activeTimeSeries: null }));
   }, [tsQuery.data, activeTimeSeries, setState]);
 
   const dpQuery = useQuery({
@@ -169,7 +192,7 @@ export function useAsset360ViewModel(): Asset360ViewModel {
     selectedAsset,
     selectAsset,
     asset: assetQuery.data ?? null,
-    isLoadingAsset: assetQuery.isFetching,
+    isLoadingAsset: assetQuery.isLoading,
     assetError: assetQuery.error ? String(assetQuery.error) : null,
 
     timeSeries: tsQuery.data ?? [],
@@ -178,6 +201,8 @@ export function useAsset360ViewModel(): Asset360ViewModel {
 
     activeTimeSeries,
     selectTimeSeries,
+    activeDataTab,
+    setActiveDataTab,
     datapoints: dpQuery.data ?? [],
     isLoadingDatapoints: dpQuery.isFetching,
     datapointsError: dpQuery.error ? String(dpQuery.error) : null,
