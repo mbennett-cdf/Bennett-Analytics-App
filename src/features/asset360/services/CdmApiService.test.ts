@@ -614,32 +614,72 @@ describe(CdmApiService.name, () => {
   });
 
   describe('listFilesForAsset', () => {
-    it('filters by containsAny on the CogniteFile/v1 assets property via instances.query', async () => {
-      vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('files', [makeFileNode()]));
+    it('filters by containsAny on the CogniteFile/v1 assets property via instances.list', async () => {
+      vi.mocked(client.instances.list).mockResolvedValue({ items: [makeFileNode()] });
 
       await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
-      expect(client.instances.query).toHaveBeenCalledWith(
+      expect(client.instances.list).toHaveBeenCalledWith(
         expect.objectContaining({
-          with: expect.objectContaining({
-            files: expect.objectContaining({
-              nodes: expect.objectContaining({
-                filter: expect.objectContaining({
-                  and: expect.arrayContaining([
-                    {
-                      containsAny: expect.objectContaining({
-                        property: ['cdf_cdm', 'CogniteFile/v1', 'assets'],
-                        values: [{ space: 'my_space', externalId: 'PUMP-101' }],
-                      }),
-                    },
-                  ]),
+          instanceType: 'node',
+          space: 'my_space',
+          sources: [expect.objectContaining({ source: expect.objectContaining({ externalId: 'CogniteFile' }) })],
+          filter: expect.objectContaining({
+            and: expect.arrayContaining([
+              expect.objectContaining({ hasData: expect.any(Array) }),
+              {
+                containsAny: expect.objectContaining({
+                  property: ['cdf_cdm', 'CogniteFile/v1', 'assets'],
+                  values: [{ space: 'my_space', externalId: 'PUMP-101' }],
                 }),
-              }),
-            }),
+              },
+            ]),
           }),
-        })
+        }),
       );
-      expect(client.instances.list).not.toHaveBeenCalled();
+      expect(client.instances.query).not.toHaveBeenCalled();
+    });
+
+    it('finds files in the asset space by scanning assets relations when containsAny returns nothing', async () => {
+      const fileNode = makeFileNode();
+      vi.mocked(client.instances.list)
+        .mockResolvedValueOnce({ items: [] })
+        .mockResolvedValueOnce({ items: [] })
+        .mockResolvedValueOnce({ items: [fileNode] });
+      vi.mocked(client.instances.search).mockResolvedValue({ items: [] });
+
+      const results = await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
+
+      expect(results).toHaveLength(1);
+      expect(results[0]?.externalId).toBe('FILE-001');
+    });
+
+    it('uses instances.search with containsAny when list lookups return nothing', async () => {
+      const fileNode = makeFileNode();
+      vi.mocked(client.instances.list)
+        .mockResolvedValueOnce({ items: [] })
+        .mockResolvedValueOnce({ items: [] })
+        .mockResolvedValueOnce({ items: [] });
+      vi.mocked(client.instances.search).mockResolvedValue({ items: [fileNode] } as never);
+
+      const results = await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
+
+      expect(client.instances.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          view: expect.objectContaining({ externalId: 'CogniteFile' }),
+          filter: expect.objectContaining({
+            and: expect.arrayContaining([
+              {
+                containsAny: expect.objectContaining({
+                  property: ['cdf_cdm', 'CogniteFile/v1', 'assets'],
+                  values: [{ space: 'my_space', externalId: 'PUMP-101' }],
+                }),
+              },
+            ]),
+          }),
+        }),
+      );
+      expect(results).toHaveLength(1);
     });
 
     it('falls back to name and externalId matching when the assets relation is missing', async () => {
@@ -678,9 +718,12 @@ describe(CdmApiService.name, () => {
         },
       };
 
-      vi.mocked(client.instances.query)
-        .mockResolvedValueOnce(mockQueryPage('files', []))
-        .mockResolvedValueOnce(mockQueryPage('asset', [assetNode]));
+      vi.mocked(client.instances.list)
+        .mockResolvedValueOnce({ items: [] })
+        .mockResolvedValueOnce({ items: [] })
+        .mockResolvedValueOnce({ items: [] })
+        .mockResolvedValueOnce({ items: [] });
+      vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('asset', [assetNode]));
       vi.mocked(client.instances.search).mockResolvedValue({ items: [fileNode] } as never);
 
       const results = await service.listFilesForAsset({ space: 'my_space', externalId: 'LOPRFI10LIDI988' });
@@ -696,7 +739,7 @@ describe(CdmApiService.name, () => {
     });
 
     it('does not search when linked files exist', async () => {
-      vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('files', [makeFileNode()]));
+      vi.mocked(client.instances.list).mockResolvedValue({ items: [makeFileNode()] });
 
       await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
@@ -705,7 +748,7 @@ describe(CdmApiService.name, () => {
     });
 
     it('parses file properties including mimeType, isUploaded, uploadedTime, and directory', async () => {
-      vi.mocked(client.instances.query).mockResolvedValue(mockQueryPage('files', [makeFileNode()]));
+      vi.mocked(client.instances.list).mockResolvedValue({ items: [makeFileNode()] });
 
       const results = await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
@@ -725,9 +768,9 @@ describe(CdmApiService.name, () => {
     });
 
     it('defaults isUploaded to false when the property is absent', async () => {
-      vi.mocked(client.instances.query).mockResolvedValue(
-        mockQueryPage('files', [makeFileNode({ isUploaded: undefined })]),
-      );
+      vi.mocked(client.instances.list).mockResolvedValue({
+        items: [makeFileNode({ isUploaded: undefined })],
+      });
 
       const [file] = await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
@@ -735,9 +778,9 @@ describe(CdmApiService.name, () => {
     });
 
     it('sets category to null when absent', async () => {
-      vi.mocked(client.instances.query).mockResolvedValue(
-        mockQueryPage('files', [makeFileNode({ category: undefined })]),
-      );
+      vi.mocked(client.instances.list).mockResolvedValue({
+        items: [makeFileNode({ category: undefined })],
+      });
 
       const [file] = await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
@@ -745,7 +788,7 @@ describe(CdmApiService.name, () => {
     });
 
     it('throws when the API rejects', async () => {
-      vi.mocked(client.instances.query).mockRejectedValue(new Error('Server error'));
+      vi.mocked(client.instances.list).mockRejectedValue(new Error('Server error'));
 
       await expect(
         service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' })
@@ -790,9 +833,9 @@ describe(CdmApiService.name, () => {
     it('follows nextCursor and merges results across pages for listFilesForAsset', async () => {
       const page2 = { ...makeFileNode(), externalId: 'FILE-002' };
 
-      vi.mocked(client.instances.query)
-        .mockResolvedValueOnce(mockQueryPage('files', [makeFileNode()], 'cursor-123'))
-        .mockResolvedValueOnce(mockQueryPage('files', [page2]));
+      vi.mocked(client.instances.list)
+        .mockResolvedValueOnce({ items: [makeFileNode()], nextCursor: 'cursor-123' })
+        .mockResolvedValueOnce({ items: [page2] });
 
       const results = await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
