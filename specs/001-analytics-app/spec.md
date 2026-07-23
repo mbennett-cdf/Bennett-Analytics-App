@@ -89,7 +89,7 @@ From the asset overview, the analyst sees the documents and files linked to the 
 - **FR-004**: Users MUST be able to select a related time series and view a chart of its recent data points.
 - **FR-005**: System MUST list the `CogniteActivity` instances related to the selected asset, showing name, description, and start/end (or scheduled) times, most recent first.
 - **FR-006**: System MUST show clear empty states for search-no-results, no related time series, no related activities, and no data points in the selected time range.
-- **FR-007**: System MUST persist the selected asset and active view as host-synced state so a page reload or shared link restores the same view.
+- **FR-007**: System MUST persist the selected asset, active Data tab (Time Series, Activities, or Documents), and optional time-series/file selection as host-synced state so a page reload or shared link restores the same view.
 - **FR-008**: System MUST read all asset, time series, and activity data from the CDM data model in the `cdf_cdm` space (version `v1`) and MUST NOT write to it.
 - **FR-009**: System MUST list the `CogniteFile` instances related to the selected asset, showing each file's name, MIME type, category, and upload status.
 - **FR-010**: Users MUST be able to open an inline preview for any file with `isUploaded: true`; the preview MUST render PDF, image (JPEG/PNG/WebP/SVG), and Office document formats without navigating away from the app.

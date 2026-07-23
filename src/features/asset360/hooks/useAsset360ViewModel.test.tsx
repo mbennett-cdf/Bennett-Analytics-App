@@ -169,24 +169,23 @@ describe('useAsset360ViewModel', () => {
     expect(result.current.timeSeries).toEqual([TS]);
   });
 
-  it('auto-selects the first time series when an asset is selected', async () => {
+  it('does not auto-select a time series when an asset is selected', async () => {
     const { result } = renderHook(() => useAsset360ViewModel(), { wrapper: makeWrapper(service) });
 
     act(() => result.current.selectAsset({ space: 's', externalId: 'PUMP-101' }));
 
-    await waitFor(() =>
-      expect(result.current.activeTimeSeries).toEqual({ space: 's', externalId: 'TS-001' }),
-    );
+    await waitFor(() => expect(result.current.timeSeries).toEqual([TS]));
+    expect(result.current.activeTimeSeries).toBeNull();
   });
 
-  it('loads datapoints when an asset is selected', async () => {
+  it('loads datapoints after the user selects a time series', async () => {
     const { result } = renderHook(() => useAsset360ViewModel(), { wrapper: makeWrapper(service) });
 
     act(() => result.current.selectAsset({ space: 's', externalId: 'PUMP-101' }));
+    await waitFor(() => expect(result.current.timeSeries).toEqual([TS]));
 
-    await waitFor(() =>
-      expect(result.current.activeTimeSeries).toEqual({ space: 's', externalId: 'TS-001' }),
-    );
+    act(() => result.current.selectTimeSeries({ space: 's', externalId: 'TS-001' }));
+
     await waitFor(() => expect(result.current.datapoints).toEqual([DP]));
   });
 
@@ -200,11 +199,18 @@ describe('useAsset360ViewModel', () => {
   });
 
   it('restores state from initial host state', async () => {
-    const initial = JSON.stringify({ query: 'pump', selectedAsset: { space: 's', externalId: 'PUMP-101' }, activeTimeSeries: null, selectedFile: null });
+    const initial = JSON.stringify({
+      query: 'pump',
+      selectedAsset: { space: 's', externalId: 'PUMP-101' },
+      activeDataTab: 'activities',
+      activeTimeSeries: null,
+      selectedFile: null,
+    });
     const { result } = renderHook(() => useAsset360ViewModel(), { wrapper: makeWrapper(service, initial) });
 
     expect(result.current.query).toBe('pump');
     expect(result.current.selectedAsset).toEqual({ space: 's', externalId: 'PUMP-101' });
+    expect(result.current.activeDataTab).toBe('activities');
   });
 
   it('loads files for the selected asset', async () => {

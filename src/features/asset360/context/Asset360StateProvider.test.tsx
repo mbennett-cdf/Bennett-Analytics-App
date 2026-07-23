@@ -7,6 +7,7 @@ import { Asset360StateProvider, useAsset360State } from './Asset360StateProvider
 const SEEDED: Asset360State = {
   query: 'pump',
   selectedAsset: { space: 'my-space', externalId: 'PUMP-101' },
+  activeDataTab: 'time-series',
   activeTimeSeries: null,
   selectedFile: null,
 };
@@ -143,6 +144,7 @@ describe(Asset360StateProvider.name, () => {
         JSON.stringify({
           query: '',
           selectedAsset: { space: 'my-space', externalId: 'PUMP-101' },
+          activeDataTab: 'time-series',
           activeTimeSeries: null,
           selectedFile: null,
         })
@@ -166,7 +168,7 @@ function UpdateButton() {
   return (
     <button
       onClick={() =>
-        setState({ query: 'fan', selectedAsset: null, activeTimeSeries: null, selectedFile: null })
+        setState({ query: 'fan', selectedAsset: null, activeDataTab: 'time-series', activeTimeSeries: null, selectedFile: null })
       }
     >
       update
@@ -182,6 +184,7 @@ function SelectAssetButton() {
         setState({
           query: '',
           selectedAsset: { space: 'my-space', externalId: 'PUMP-101' },
+          activeDataTab: 'time-series',
           activeTimeSeries: null,
           selectedFile: null,
         })

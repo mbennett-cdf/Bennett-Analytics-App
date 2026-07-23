@@ -110,6 +110,21 @@ describe('Asset360View integration', () => {
     await waitFor(() => expect(screen.getByText('Bearing replacement')).toBeInTheDocument());
   });
 
+  it('keeps the Activities tab active after time series load', async () => {
+    render(<Asset360View />, { wrapper: makeWrapper(service) });
+
+    await userEvent.type(screen.getByRole('combobox'), 'pump');
+    await waitFor(() => expect(screen.getByRole('option')).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('option'));
+
+    await userEvent.click(await screen.findByRole('tab', { name: /activities/i }));
+    await waitFor(() => expect(screen.getByText('Bearing replacement')).toBeInTheDocument());
+
+    await waitFor(() => expect(service.listTimeSeriesForAsset).toHaveBeenCalled());
+    expect(screen.getByText('Bearing replacement')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /activities/i })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('P4: Documents tab is visible and shows file row after asset selection', async () => {
     render(<Asset360View />, { wrapper: makeWrapper(service) });
 
