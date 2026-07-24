@@ -22,7 +22,13 @@ interface FilePreviewDialogProps {
 
 function resolveSource(file: CdmFile): FileSource | null {
   if (file.space && file.externalId) {
-    return { type: 'instanceId', space: file.space, externalId: file.externalId };
+    return {
+      type: 'instanceId',
+      space: file.space,
+      externalId: file.externalId,
+      name: file.name,
+      mimeType: file.mimeType,
+    };
   }
   if (file.internalId !== null) {
     return { type: 'internalId', id: file.internalId };

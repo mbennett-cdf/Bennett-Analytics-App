@@ -1,6 +1,6 @@
 /* eslint-disable */
 import { useState, useEffect, useRef } from 'react';
-import type { CogniteClient } from '@cognite/sdk';
+import type { CogniteClient, FileInfo } from '@cognite/sdk';
 import type { FileSource, UseFileResolverResult } from '../types';
 import { inferMimeTypeFromUrl } from '../mimeTypes';
 import type { FileResolutionClient } from '../fileResolution';
@@ -20,6 +20,27 @@ export interface FileResolverClient extends FileResolutionClient {
 // ============================================================================
 // Helpers
 // ============================================================================
+
+function mergeFileHints(
+  fileInfo: FileInfo,
+  source: Extract<FileSource, { type: 'instanceId' } | { type: 'internalId' }>,
+): FileInfo {
+  const name = fileInfo.name ?? source.name ?? undefined;
+  const mimeType = fileInfo.mimeType ?? source.mimeType ?? undefined;
+  if (name === fileInfo.name && mimeType === fileInfo.mimeType) return fileInfo;
+  return { ...fileInfo, name, mimeType };
+}
+
+function fileNotFoundError(
+  source: Extract<FileSource, { type: 'instanceId' } | { type: 'internalId' }>,
+): Error {
+  if (source.type === 'instanceId') {
+    return new Error(
+      `No file content found for ${source.space}/${source.externalId}. The document record may exist without uploaded bytes in CDF.`,
+    );
+  }
+  return new Error(`No file content found for file id ${source.id}.`);
+}
 
 function getSourceKey(source: FileSource): string {
   switch (source.type) {
@@ -96,8 +117,15 @@ export function useFileResolver(
 
         const [fileInfo] = await client.files.retrieve([idParam]);
         if (cancelled()) return;
+        if (!fileInfo) {
+          throw fileNotFoundError(source);
+        }
+        if (!fileInfo.uploaded) {
+          throw new Error('File content has not been uploaded to CDF yet.');
+        }
 
-        const resolved = await resolveFileDownloadConfig(client, fileInfo);
+        const fileWithHints = mergeFileHints(fileInfo, source);
+        const resolved = await resolveFileDownloadConfig(client, fileWithHints);
         if (cancelled()) return;
 
         // Derive instanceId — prefer the one returned by the API,
@@ -114,7 +142,7 @@ export function useFileResolver(
         setResult({
           url: resolved.url,
           mimeType: resolved.mimeType,
-          fileInfo,
+          fileInfo: fileWithHints,
           instanceId,
           isLoading: false,
           error: null,

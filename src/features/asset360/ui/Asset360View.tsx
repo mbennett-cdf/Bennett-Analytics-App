@@ -135,34 +135,34 @@ export function Asset360View() {
                       error={vm.filesError}
                       onPreview={vm.selectFile}
                     />
-                    {vm.selectedFile && (
-                      <ErrorBoundary
-                        fallback={<DocumentPreviewLoadError onClose={() => vm.selectFile(null)} />}
-                      >
-                        <Suspense
-                          fallback={
-                            <p className="p-4 text-sm text-muted-foreground" aria-live="polite">
-                              Loading document preview…
-                            </p>
-                          }
-                        >
-                          <FilePreviewDialog
-                            file={
-                              vm.files.find(
-                                (f) =>
-                                  f.space === vm.selectedFile?.space &&
-                                  f.externalId === vm.selectedFile?.externalId
-                              ) ?? null
-                            }
-                            onClose={() => vm.selectFile(null)}
-                          />
-                        </Suspense>
-                      </ErrorBoundary>
-                    )}
                   </TabsPanel>
                 </CardContent>
               </Tabs>
             </Card>
+            {vm.selectedFile && (
+              <ErrorBoundary
+                fallback={<DocumentPreviewLoadError onClose={() => vm.selectFile(null)} />}
+              >
+                <Suspense
+                  fallback={
+                    <p className="p-4 text-sm text-muted-foreground" aria-live="polite">
+                      Loading document preview…
+                    </p>
+                  }
+                >
+                  <FilePreviewDialog
+                    file={
+                      vm.files.find(
+                        (f) =>
+                          f.space === vm.selectedFile?.space &&
+                          f.externalId === vm.selectedFile?.externalId
+                      ) ?? null
+                    }
+                    onClose={() => vm.selectFile(null)}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            )}
           </>
         )}
       </section>

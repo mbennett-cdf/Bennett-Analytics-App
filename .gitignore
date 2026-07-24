@@ -15,13 +15,18 @@ certificates
 .env
 .env.local
 .env-bennett-cdf
+settings.Flows.json
 # Editor directories
 .vscode
 .idea
 client_creds.md
-
+Flows.code-workspace
 # OS files
 .DS_Store
 Thumbs.db
-# Python venv
-lib/python3.13/
+# Python venv (local only)
+bin/
+lib/
+pyvenv.cfg
+__pycache__/
+*.pyc

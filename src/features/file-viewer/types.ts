@@ -7,9 +7,9 @@ import type { CogniteClient, FileInfo } from '@cognite/sdk';
 // ============================================================================
 
 export type FileSource =
-  | { type: 'instanceId'; space: string; externalId: string }
+  | { type: 'instanceId'; space: string; externalId: string; name?: string; mimeType?: string | null }
   | { type: 'url'; url: string; mimeType?: string }
-  | { type: 'internalId'; id: number };
+  | { type: 'internalId'; id: number; name?: string; mimeType?: string | null };
 
 // ============================================================================
 // Viewer Types

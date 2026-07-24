@@ -1,4 +1,4 @@
-import type { CogniteClient } from '@cognite/sdk';
+import type { CogniteClient, FileInfo } from '@cognite/sdk';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import {
@@ -27,6 +27,9 @@ function makeClient(): CogniteClient {
       retrieveLatest: vi.fn(),
     },
     timeseries: {
+      retrieve: vi.fn().mockResolvedValue([]),
+    },
+    files: {
       retrieve: vi.fn().mockResolvedValue([]),
     },
   } as unknown as CogniteClient;
@@ -76,6 +79,16 @@ function makeFileNode(overrides: Partial<Record<string, unknown>> = {}) {
         },
       },
     },
+  };
+}
+
+function makeFileInfo(overrides: Partial<FileInfo> & Pick<FileInfo, 'id'>): FileInfo {
+  return {
+    name: 'P&ID Diagram',
+    createdTime: new Date(0),
+    lastUpdatedTime: new Date(0),
+    uploaded: false,
+    ...overrides,
   };
 }
 
@@ -667,18 +680,22 @@ describe(CdmApiService.name, () => {
       expect(client.instances.search).toHaveBeenCalledWith(
         expect.objectContaining({
           view: expect.objectContaining({ externalId: 'CogniteFile' }),
-          filter: expect.objectContaining({
-            and: expect.arrayContaining([
-              {
-                containsAny: expect.objectContaining({
-                  property: ['cdf_cdm', 'CogniteFile/v1', 'assets'],
-                  values: [{ space: 'my_space', externalId: 'PUMP-101' }],
-                }),
-              },
-            ]),
-          }),
+          filter: {
+            containsAny: expect.objectContaining({
+              property: ['cdf_cdm', 'CogniteFile/v1', 'assets'],
+              values: [{ space: 'my_space', externalId: 'PUMP-101' }],
+            }),
+          },
         }),
       );
+      const searchCall = vi.mocked(client.instances.search).mock.calls[0]?.[0];
+      expect(JSON.stringify(searchCall?.filter ?? {})).not.toContain('hasData');
+      expect(searchCall?.properties).toEqual([
+        'name',
+        'description',
+        'mimeType',
+        'directory',
+      ]);
       expect(results).toHaveLength(1);
     });
 
@@ -749,13 +766,21 @@ describe(CdmApiService.name, () => {
 
     it('parses file properties including mimeType, isUploaded, uploadedTime, and directory', async () => {
       vi.mocked(client.instances.list).mockResolvedValue({ items: [makeFileNode()] });
+      vi.mocked(client.files.retrieve).mockResolvedValue([
+        makeFileInfo({
+          id: 99,
+          uploaded: true,
+          uploadedTime: new Date('2026-05-01T10:00:00Z'),
+          instanceId: { space: 'my_space', externalId: 'FILE-001' },
+        }),
+      ]);
 
       const results = await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
       const expected: CdmFile = {
         space: 'my_space',
         externalId: 'FILE-001',
-        internalId: null,
+        internalId: 99,
         name: 'P&ID Diagram',
         description: 'Main process flow diagram',
         mimeType: 'application/pdf',
@@ -767,14 +792,86 @@ describe(CdmApiService.name, () => {
       expect(results).toEqual([expected]);
     });
 
-    it('defaults isUploaded to false when the property is absent', async () => {
+    it('defaults isUploaded to false when upload properties are absent', async () => {
       vi.mocked(client.instances.list).mockResolvedValue({
-        items: [makeFileNode({ isUploaded: undefined })],
+        items: [makeFileNode({ isUploaded: undefined, uploadedTime: undefined })],
       });
 
       const [file] = await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
 
       expect(file.isUploaded).toBe(false);
+    });
+
+    it('treats file as uploaded when uploadedTime is set but isUploaded is absent', async () => {
+      vi.mocked(client.instances.list).mockResolvedValue({
+        items: [makeFileNode({ isUploaded: undefined, uploadedTime: '2026-05-01T10:00:00Z' })],
+      });
+      vi.mocked(client.files.retrieve).mockResolvedValue([
+        makeFileInfo({
+          id: 99,
+          uploaded: true,
+          uploadedTime: new Date('2026-05-01T10:00:00Z'),
+          instanceId: { space: 'my_space', externalId: 'FILE-001' },
+        }),
+      ]);
+
+      const [file] = await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
+
+      expect(file.isUploaded).toBe(true);
+      expect(file.internalId).toBe(99);
+    });
+
+    it('uses Files API uploaded flag when DM metadata says isUploaded is false', async () => {
+      vi.mocked(client.instances.list).mockResolvedValue({
+        items: [makeFileNode({ isUploaded: false, uploadedTime: undefined })],
+      });
+      vi.mocked(client.files.retrieve).mockResolvedValue([
+        makeFileInfo({
+          id: 42,
+          uploaded: true,
+          mimeType: 'application/pdf',
+          uploadedTime: new Date('2026-05-01T10:00:00Z'),
+          instanceId: { space: 'my_space', externalId: 'FILE-001' },
+        }),
+      ]);
+
+      const [file] = await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
+
+      expect(client.files.retrieve).toHaveBeenCalledWith(
+        [{ instanceId: { space: 'my_space', externalId: 'FILE-001' } }],
+        { ignoreUnknownIds: true },
+      );
+      expect(file.isUploaded).toBe(true);
+      expect(file.internalId).toBe(42);
+    });
+
+    it('marks file as not uploaded when Files API has no uploaded content', async () => {
+      vi.mocked(client.instances.list).mockResolvedValue({
+        items: [makeFileNode({ isUploaded: true, uploadedTime: '2026-05-01T10:00:00Z' })],
+      });
+      vi.mocked(client.files.retrieve).mockResolvedValue([
+        makeFileInfo({
+          id: 42,
+          uploaded: false,
+          instanceId: { space: 'my_space', externalId: 'FILE-001' },
+        }),
+      ]);
+
+      const [file] = await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
+
+      expect(file.isUploaded).toBe(false);
+    });
+
+    it('marks file as not uploaded when Files API has no record for the instance', async () => {
+      vi.mocked(client.instances.list).mockResolvedValue({
+        items: [makeFileNode({ isUploaded: true, uploadedTime: '2026-05-01T10:00:00Z' })],
+      });
+      vi.mocked(client.files.retrieve).mockResolvedValue([]);
+
+      const [file] = await service.listFilesForAsset({ space: 'my_space', externalId: 'PUMP-101' });
+
+      expect(file.isUploaded).toBe(false);
+      expect(file.internalId).toBeNull();
     });
 
     it('sets category to null when absent', async () => {
