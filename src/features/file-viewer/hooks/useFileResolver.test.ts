@@ -72,6 +72,7 @@ describe('useFileResolver', () => {
             id: 42,
             name: 'out.pdf',
             mimeType: 'application/pdf',
+            uploaded: true,
             instanceId: { space: 's', externalId: 'FILE-1' },
           },
         ]),
@@ -94,7 +95,7 @@ describe('useFileResolver', () => {
     });
     const client = makeFileResolverClient({
       files: {
-        retrieve: vi.fn().mockResolvedValue([{ id: 9, name: 'out.pdf', mimeType: 'application/pdf' }]),
+        retrieve: vi.fn().mockResolvedValue([{ id: 9, name: 'out.pdf', mimeType: 'application/pdf', uploaded: true }]),
       },
     });
 
@@ -121,6 +122,60 @@ describe('useFileResolver', () => {
     await waitFor(() => expect(result.current.error?.message).toBe('boom'));
   });
 
+  it('errors when retrieve returns no file', async () => {
+    const client = makeFileResolverClient({
+      files: { retrieve: vi.fn().mockResolvedValue([]) },
+    });
+
+    const { result } = renderHook(() =>
+      useFileResolver({ type: 'instanceId', space: 's', externalId: 'MISSING' }, client),
+    );
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.error?.message).toMatch(/No file content found/);
+  });
+
+  it('errors when file metadata exists but content is not uploaded', async () => {
+    const client = makeFileResolverClient({
+      files: {
+        retrieve: vi.fn().mockResolvedValue([
+          { id: 3, name: 'draft.pdf', mimeType: 'application/pdf', uploaded: false },
+        ]),
+      },
+    });
+
+    const { result } = renderHook(() => useFileResolver({ type: 'internalId', id: 3 }, client));
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.error?.message).toMatch(/not been uploaded/);
+  });
+
+  it('uses mime type hints from the source when retrieve omits them', async () => {
+    const resolveSpy = vi.spyOn(fileResolution, 'resolveFileDownloadConfig').mockResolvedValue({
+      url: 'https://cdn.example/out.pdf',
+      mimeType: 'application/pdf',
+    });
+    const client = makeFileResolverClient({
+      files: {
+        retrieve: vi.fn().mockResolvedValue([{ id: 9, name: 'out.pdf', uploaded: true }]),
+      },
+    });
+
+    const { result } = renderHook(() =>
+      useFileResolver(
+        { type: 'instanceId', space: 's', externalId: 'FILE-9', mimeType: 'application/pdf' },
+        client,
+      ),
+    );
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(resolveSpy).toHaveBeenCalledWith(
+      client,
+      expect.objectContaining({ mimeType: 'application/pdf' }),
+    );
+    expect(result.current.url).toBe('https://cdn.example/out.pdf');
+  });
+
   it('ignores stale responses when source changes', async () => {
     let resolveFirst!: (value: unknown) => void;
     const first = new Promise((resolve) => {
@@ -132,7 +187,7 @@ describe('useFileResolver', () => {
           .fn()
           .mockImplementationOnce(() => first)
           .mockResolvedValueOnce([
-            { id: 2, name: 'b.pdf', mimeType: 'application/pdf', instanceId: { space: 's', externalId: 'B' } },
+            { id: 2, name: 'b.pdf', mimeType: 'application/pdf', uploaded: true, instanceId: { space: 's', externalId: 'B' } },
           ]),
       },
     });
@@ -151,7 +206,7 @@ describe('useFileResolver', () => {
 
     await act(async () => {
       resolveFirst([
-        { id: 1, name: 'a.pdf', mimeType: 'application/pdf', instanceId: { space: 's', externalId: 'A' } },
+        { id: 1, name: 'a.pdf', mimeType: 'application/pdf', uploaded: true, instanceId: { space: 's', externalId: 'A' } },
       ]);
     });
 

@@ -114,12 +114,21 @@ function toNullableStr(v: unknown): string | null {
   return typeof v === 'string' && v.length > 0 ? v : null;
 }
 
+// instances.search only supports text/direct properties — not boolean or timestamp fields.
+const FILE_SEARCH_PROPERTIES = [
+  MODEL.properties.file.name,
+  MODEL.properties.file.description,
+  MODEL.properties.file.mimeType,
+  MODEL.properties.file.directory,
+] as const;
+
 function nodeToFile(node: RawNode): CdmFile {
   const view = viewIdentity('file');
   const properties = MODEL.properties.file;
   const categoryRaw = prop(node, view, properties.category);
   const category = toNodeRef(categoryRaw)?.externalId ?? null;
-  const isUploaded = prop(node, view, properties.isUploaded);
+  const uploadedTime = toNullableStr(prop(node, view, properties.uploadedTime));
+  const isUploadedRaw = prop(node, view, properties.isUploaded);
   return {
     space: node.space,
     externalId: node.externalId,
@@ -127,11 +136,77 @@ function nodeToFile(node: RawNode): CdmFile {
     name: toStr(prop(node, view, properties.name)) || node.externalId,
     description: toNullableStr(prop(node, view, properties.description)),
     mimeType: toNullableStr(prop(node, view, properties.mimeType)),
-    isUploaded: isUploaded === true,
-    uploadedTime: toNullableStr(prop(node, view, properties.uploadedTime)),
+    isUploaded: isUploadedRaw === true || isUploadedRaw === 'true' || uploadedTime !== null,
+    uploadedTime,
     category,
     directory: toNullableStr(prop(node, view, properties.directory)),
   };
+}
+
+type FileUploadInfo = {
+  id: number;
+  uploaded?: boolean;
+  uploadedTime?: Date;
+  mimeType?: string | null;
+  name?: string | null;
+  instanceId?: { space: string; externalId: string };
+};
+
+function fileInstanceKey(space: string, externalId: string): string {
+  return `${space}/${externalId}`;
+}
+
+function toUploadedTimeString(value: Date | string | null | undefined): string | null {
+  if (value instanceof Date) return value.toISOString();
+  return toNullableStr(value);
+}
+
+async function enrichFilesWithUploadStatus(
+  client: CogniteClient,
+  executor: RetryExecutor,
+  files: CdmFile[],
+): Promise<CdmFile[]> {
+  if (files.length === 0) return files;
+
+  let retrieved: FileUploadInfo[];
+  try {
+    retrieved = await executor.execute(() =>
+      client.files.retrieve(
+        files.map((file) => ({
+          instanceId: { space: file.space, externalId: file.externalId },
+        })),
+        { ignoreUnknownIds: true },
+      ),
+    );
+  } catch {
+    return files;
+  }
+
+  const byInstance = new Map<string, FileUploadInfo>();
+  for (const info of retrieved) {
+    if (info.instanceId) {
+      byInstance.set(fileInstanceKey(info.instanceId.space, info.instanceId.externalId), info);
+    }
+  }
+
+  return files.map((file) => {
+    const info = byInstance.get(fileInstanceKey(file.space, file.externalId));
+    if (!info) {
+      return { ...file, isUploaded: false, internalId: null };
+    }
+
+    const uploadedTime =
+      file.uploadedTime ?? toUploadedTimeString(info.uploadedTime);
+
+    return {
+      ...file,
+      internalId: info.id,
+      name: file.name || info.name || file.externalId,
+      mimeType: file.mimeType ?? info.mimeType ?? null,
+      isUploaded: info.uploaded === true,
+      uploadedTime,
+    };
+  });
 }
 
 type DatapointsItem = {
@@ -396,16 +471,12 @@ async function fetchLinkedFilesViaSearch(
       view: viewRef('file'),
       query: ref.externalId,
       filter: {
-        and: [
-          { hasData: [viewRef('file')] },
-          {
-            containsAny: {
-              property: assetsPath,
-              values: [ref],
-            },
-          },
-        ],
+        containsAny: {
+          property: assetsPath,
+          values: [ref],
+        },
       },
+      properties: [...FILE_SEARCH_PROPERTIES],
       limit: MAX_ITEMS,
     }),
   );
@@ -728,7 +799,9 @@ export class CdmApiService implements CdmService {
 
     for (const loadLinked of linkedStrategies) {
       const linked = await loadLinked();
-      if (linked.length > 0) return linked.map(nodeToFile);
+      if (linked.length > 0) {
+        return enrichFilesWithUploadStatus(this.client, this.executor, linked.map(nodeToFile));
+      }
     }
 
     const asset = await this.getAsset(ref);
@@ -745,12 +818,14 @@ export class CdmApiService implements CdmService {
         this.client.instances.search({
           view: viewRef('file'),
           query: term,
-          properties: [MODEL.properties.file.name, MODEL.properties.file.description],
+          properties: [...FILE_SEARCH_PROPERTIES],
           limit: 100,
         }),
       );
       results = [...results, ...mergeFileMatches(searchResult.items as RawNode[], asset, seen)];
-      if (results.length > 0) return results;
+      if (results.length > 0) {
+        return enrichFilesWithUploadStatus(this.client, this.executor, results);
+      }
     }
 
     const listResult = await this.executor.execute(() =>
@@ -761,6 +836,10 @@ export class CdmApiService implements CdmService {
         limit: 100,
       }),
     );
-    return mergeFileMatches(listResult.items as RawNode[], asset, seen);
+    return enrichFilesWithUploadStatus(
+      this.client,
+      this.executor,
+      mergeFileMatches(listResult.items as RawNode[], asset, seen),
+    );
   }
 }

@@ -35,12 +35,12 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
 // ============================================================================
 
 function DefaultLoading() {
-  return <div style={{ padding: 16, color: '#666' }}>Loading file...</div>;
+  return <div className="p-4 text-sm text-muted-foreground">Loading file...</div>;
 }
 
 function DefaultError({ error }: { error: Error }) {
   return (
-    <div style={{ padding: 16, color: '#c00' }}>
+    <div className="p-4 text-sm text-destructive-foreground">
       Failed to load file: {error.message}
     </div>
   );
@@ -48,7 +48,7 @@ function DefaultError({ error }: { error: Error }) {
 
 function DefaultUnsupported({ mimeType }: { mimeType: string | undefined }) {
   return (
-    <div style={{ padding: 16, color: '#666' }}>
+    <div className="p-4 text-sm text-muted-foreground">
       Unsupported file type{mimeType ? `: ${mimeType}` : ''}
     </div>
   );
