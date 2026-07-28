@@ -19,7 +19,8 @@ An Operations Analyst has been handed an equipment tag (e.g. `PUMP-101`) after i
 
 1. **Given** the analyst knows an equipment tag, **When** they type the tag into search and select the matching asset, **Then** the app shows an overview page for that asset with its name, description, and tags.
 2. **Given** a search term matches multiple assets, **When** results are shown, **Then** the analyst can distinguish results by name and description and pick the correct one.
-3. **Given** a search term matches no asset, **When** results are shown, **Then** the app shows a clear empty state rather than an error.
+3. **Given** several matching assets share the same display name, **When** results are shown, **Then** each result also shows its external ID and hierarchy context (root/parent, or space when neither exists) so the analyst can tell them apart without selecting each one.
+4. **Given** a search term matches no asset, **When** results are shown, **Then** the app shows a clear empty state rather than an error.
 
 ---
 
@@ -34,8 +35,9 @@ From the asset overview, the analyst opens the time series connected to the asse
 **Acceptance Scenarios**:
 
 1. **Given** an asset with related time series, **When** the analyst opens the overview, **Then** the connected time series are listed with their names and units.
-2. **Given** a listed time series, **When** the analyst selects it, **Then** a chart of recent data points renders with time on the x-axis.
+2. **Given** a listed time series, **When** the analyst selects it, **Then** a chart of recent data points renders with time on the x-axis, above the list and without the analyst scrolling.
 3. **Given** an asset with no related time series, **When** the overview loads, **Then** the time series area shows an empty state.
+4. **Given** an asset with more time series than fit on screen, **When** the analyst selects a series far down the list, **Then** the chart area stays in view and the list scrolls within its own bounds.
 
 ---
 
@@ -83,10 +85,10 @@ From the asset overview, the analyst sees the documents and files linked to the 
 
 ### Functional Requirements
 
-- **FR-001**: System MUST let the analyst search for an asset by name/tag and description and present matching `CogniteAsset` instances.
+- **FR-001**: System MUST let the analyst search for an asset by name/tag and description and present matching `CogniteAsset` instances. Each result MUST show secondary metadata — external ID (when it differs from the name) and hierarchy context (root/parent, falling back to space) — so results sharing a display name are distinguishable.
 - **FR-002**: System MUST render a single asset overview page showing the selected asset's name, description, tags, and hierarchy context (parent/root/path).
 - **FR-003**: System MUST list the `CogniteTimeSeries` related to the selected asset, showing each series' name and unit.
-- **FR-004**: Users MUST be able to select a related time series and view a chart of its recent data points.
+- **FR-004**: Users MUST be able to select a related time series and view a chart of its recent data points. The chart MUST render above the time-series list in a fixed-height area that is reserved before any selection, so selecting a row updates the chart in place without shifting the layout or requiring a scroll.
 - **FR-005**: System MUST list the `CogniteActivity` instances related to the selected asset, showing name, description, and start/end (or scheduled) times, most recent first.
 - **FR-006**: System MUST show clear empty states for search-no-results, no related time series, no related activities, and no data points in the selected time range.
 - **FR-007**: System MUST persist the selected asset, active Data tab (Time Series, Activities, or Documents), and optional time-series/file selection as host-synced state so a page reload or shared link restores the same view.

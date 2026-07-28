@@ -74,10 +74,50 @@ export function TimeSeriesPanel({
   }
 
   return (
-    <div aria-label="Time series" className="flex flex-col">
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm" aria-label="Time series list">
-          <thead>
+    <div aria-label="Time series" className="flex w-full flex-col">
+      <section
+        aria-label="Time series preview"
+        aria-live="polite"
+        className="w-full border-b border-border px-4 pb-4"
+      >
+        {activeRef ? (
+          <>
+            <h4 className="text-sm font-medium leading-5">
+              {activeSeries?.name ?? 'Selected time series'}
+            </h4>
+            <p className="mb-3 text-xs leading-4 text-muted-foreground">
+              Showing last 7 days of data (up to 1 year when recent data is unavailable)
+            </p>
+            <div className="min-h-[220px]">
+              {isLoadingDatapoints ? (
+                <Shimmer className="h-[220px] w-full">Loading</Shimmer>
+              ) : datapointsError ? (
+                <ErrorState error={datapointsError} className="my-3" />
+              ) : (
+                <ErrorBoundary fallback={<TimeSeriesChartLoadError />}>
+                  <Suspense
+                    fallback={
+                      <div className="flex h-[220px] items-center justify-center text-sm text-muted-foreground">
+                        Loading chart…
+                      </div>
+                    }
+                  >
+                    <TimeSeriesChart datapoints={datapoints} unit={activeSeries?.unit ?? null} />
+                  </Suspense>
+                </ErrorBoundary>
+              )}
+            </div>
+          </>
+        ) : (
+          <p className="flex h-[268px] items-center justify-center text-sm text-muted-foreground">
+            Select a time series below to preview its recent data
+          </p>
+        )}
+      </section>
+
+      <div className="w-full max-h-[40vh] overflow-y-auto overflow-x-auto" aria-label="Time series list">
+        <table className="w-full text-sm">
+          <thead className="sticky top-0 z-10 bg-card-background">
             <tr className="border-b border-border">
               <th className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground">Name</th>
               <th className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground">Unit</th>
@@ -124,33 +164,6 @@ export function TimeSeriesPanel({
           </tbody>
         </table>
       </div>
-
-      {activeRef && (
-        <div className="border-t border-border px-4 pt-4">
-          <p className="mb-3 text-xs text-muted-foreground">
-            Showing last 7 days of data (up to 1 year when recent data is unavailable)
-          </p>
-          {isLoadingDatapoints ? (
-            <div className="space-y-2 px-4">
-              <Shimmer className="h-[220px] w-full">Loading</Shimmer>
-            </div>
-          ) : datapointsError ? (
-            <ErrorState error={datapointsError} className="mx-4 my-3" />
-          ) : (
-            <ErrorBoundary fallback={<TimeSeriesChartLoadError />}>
-              <Suspense
-                fallback={
-                  <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
-                    Loading chart…
-                  </div>
-                }
-              >
-                <TimeSeriesChart datapoints={datapoints} unit={activeSeries?.unit ?? null} />
-              </Suspense>
-            </ErrorBoundary>
-          )}
-        </div>
-      )}
     </div>
   );
 }
