@@ -15,6 +15,20 @@ interface AssetSearchProps {
 
 const RESULTS_LIST_ID = 'asset-search-results';
 
+/**
+ * Root is the site/plant and parent the enclosing equipment, so together they
+ * separate assets that share a display name. Space is the last resort for the
+ * same tag ingested into more than one space.
+ */
+function contextParts(asset: CdmAsset): string[] {
+  const parts: string[] = [];
+  if (asset.root && asset.root.externalId !== asset.externalId) parts.push(asset.root.externalId);
+  if (asset.parent && asset.parent.externalId !== asset.root?.externalId) {
+    parts.push(asset.parent.externalId);
+  }
+  return parts.length > 0 ? parts : [asset.space];
+}
+
 export function AssetSearch({ query, onQueryChange, results, isSearching, error, onSelect }: AssetSearchProps) {
   const showDropdown = query.trim().length > 0;
 
@@ -82,7 +96,18 @@ export function AssetSearch({ query, onQueryChange, results, isSearching, error,
                         className="flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left text-sm transition-colors hover:bg-accent-background focus-visible:bg-accent-background focus-visible:outline-none"
                         onClick={() => onSelect(asset)}
                       >
-                        <span className="font-medium">{asset.name}</span>
+                        <span className="w-full truncate font-medium">
+                          {asset.name || asset.externalId}
+                        </span>
+                        <span className="flex w-full min-w-0 items-baseline gap-1.5 text-xs text-muted-foreground">
+                          {asset.name && asset.name !== asset.externalId && (
+                            <>
+                              <span className="shrink-0 font-mono">{asset.externalId}</span>
+                              <span aria-hidden>·</span>
+                            </>
+                          )}
+                          <span className="truncate">{contextParts(asset).join(' › ')}</span>
+                        </span>
                         {asset.description && (
                           <span className="text-xs text-muted-foreground line-clamp-1">{asset.description}</span>
                         )}

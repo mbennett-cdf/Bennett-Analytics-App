@@ -117,7 +117,7 @@ describe('DocumentAnnotationOverlay', () => {
   });
 
   it('exposes annotation color helpers', () => {
-    expect(getAnnotationColor('asset').stroke).toContain('212');
-    expect(getAllAnnotationColors().file.stroke).toContain('255');
+    expect(getAnnotationColor('asset').stroke).toBe('var(--chart-aurora-color-1)');
+    expect(getAllAnnotationColors().file.stroke).toBe('var(--chart-orange-color-1)');
   });
 });

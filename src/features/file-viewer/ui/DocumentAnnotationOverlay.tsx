@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import type { DocumentAnnotation, AnnotationResourceType, BoundingRect } from '../types';
 
 // ============================================================================
-// Annotation colours (matches cogs.js-v10 design tokens)
+// Annotation colours (Aura chart tokens)
 // ============================================================================
 
 const ANNOTATION_COLORS: Record<
@@ -11,32 +11,32 @@ const ANNOTATION_COLORS: Record<
   { stroke: string; hoverFill: string }
 > = {
   asset: {
-    stroke: 'rgb(212, 106, 226)',
-    hoverFill: 'rgba(212, 106, 226, 0.15)',
+    stroke: 'var(--chart-aurora-color-1)',
+    hoverFill: 'var(--chart-aurora-color-5)',
   },
   file: {
-    stroke: 'rgb(255, 135, 70)',
-    hoverFill: 'rgba(255, 135, 70, 0.15)',
+    stroke: 'var(--chart-orange-color-1)',
+    hoverFill: 'var(--chart-orange-color-5)',
   },
   timeSeries: {
-    stroke: 'rgb(164, 178, 252)',
-    hoverFill: 'rgba(164, 178, 252, 0.15)',
+    stroke: 'var(--chart-fjord-color-1)',
+    hoverFill: 'var(--chart-fjord-color-5)',
   },
   sequence: {
-    stroke: 'rgb(255, 220, 127)',
-    hoverFill: 'rgba(255, 220, 127, 0.15)',
+    stroke: 'var(--chart-dusk-color-1)',
+    hoverFill: 'var(--chart-dusk-color-5)',
   },
   event: {
-    stroke: 'rgb(253, 81, 144)',
-    hoverFill: 'rgba(253, 81, 144, 0.15)',
+    stroke: 'var(--chart-destructive-color-1)',
+    hoverFill: 'var(--chart-destructive-color-5)',
   },
   diagram: {
-    stroke: 'rgb(76, 175, 80)',
-    hoverFill: 'rgba(76, 175, 80, 0.15)',
+    stroke: 'var(--chart-success-color-1)',
+    hoverFill: 'var(--chart-success-color-5)',
   },
   unknown: {
-    stroke: 'rgb(89, 89, 89)',
-    hoverFill: 'rgba(89, 89, 89, 0.15)',
+    stroke: 'var(--chart-neutral-color-1)',
+    hoverFill: 'var(--chart-neutral-color-5)',
   },
 };
 

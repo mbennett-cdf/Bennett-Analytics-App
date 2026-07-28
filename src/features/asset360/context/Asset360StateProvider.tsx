@@ -40,12 +40,14 @@ function parseState(raw: string | undefined): Asset360State {
     const parsed = JSON.parse(raw) as unknown;
     if (typeof parsed !== 'object' || parsed === null) return DEFAULT_STATE;
     const p = parsed as Record<string, unknown>;
+    const selectedFile = isNodeRef(p.selectedFile) ? p.selectedFile : null;
+    const activeDataTab = isDataTab(p.activeDataTab) ? p.activeDataTab : 'time-series';
     return {
       query: typeof p.query === 'string' ? p.query : '',
       selectedAsset: isNodeRef(p.selectedAsset) ? p.selectedAsset : null,
-      activeDataTab: isDataTab(p.activeDataTab) ? p.activeDataTab : 'time-series',
+      activeDataTab: selectedFile !== null ? 'documents' : activeDataTab,
       activeTimeSeries: isNodeRef(p.activeTimeSeries) ? p.activeTimeSeries : null,
-      selectedFile: isNodeRef(p.selectedFile) ? p.selectedFile : null,
+      selectedFile,
     };
   } catch {
     return DEFAULT_STATE;

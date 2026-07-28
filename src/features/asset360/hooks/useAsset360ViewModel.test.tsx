@@ -237,6 +237,7 @@ describe('useAsset360ViewModel', () => {
     act(() => result.current.selectFile({ space: 's', externalId: 'FILE-001' }));
 
     expect(result.current.selectedFile).toEqual({ space: 's', externalId: 'FILE-001' });
+    expect(result.current.activeDataTab).toBe('documents');
   });
 
   it('selectedFile resets to null when a new asset is selected', async () => {

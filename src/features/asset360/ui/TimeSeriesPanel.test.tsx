@@ -78,6 +78,35 @@ describe('TimeSeriesPanel', () => {
     await waitFor(() => expect(screen.getByLabelText('Time series chart')).toBeInTheDocument());
   });
 
+  it('renders the preview above the list', () => {
+    renderPanel({ activeRef: ACTIVE_REF, datapoints: DATAPOINTS });
+
+    const preview = screen.getByLabelText('Time series preview');
+    const list = screen.getByLabelText('Time series list');
+    expect(preview.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('reserves the preview area with a prompt before a series is selected', () => {
+    renderPanel();
+
+    expect(screen.getByLabelText('Time series preview')).toBeInTheDocument();
+    expect(screen.getByText(/select a time series/i)).toBeInTheDocument();
+  });
+
+  it('names the selected series in the preview', () => {
+    renderPanel({ activeRef: ACTIVE_REF, datapoints: DATAPOINTS });
+
+    expect(screen.getByRole('heading', { name: 'Temperature' })).toBeInTheDocument();
+  });
+
+  it('scrolls the list within a bounded height so the preview stays in view', () => {
+    renderPanel();
+
+    const list = screen.getByLabelText('Time series list');
+    expect(list.className).toContain('overflow-y-auto');
+    expect(list.className).toMatch(/max-h-/);
+  });
+
   it('renders shimmer skeleton while loading', () => {
     const { container } = renderPanel({ isLoadingList: true, timeSeries: [] });
     expect(container.firstChild).toBeInTheDocument();

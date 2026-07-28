@@ -109,7 +109,12 @@ export function useAsset360ViewModel(): Asset360ViewModel {
   );
 
   const selectFile = useCallback(
-    (ref: NodeRef | null) => setState((prev) => ({ ...prev, selectedFile: ref })),
+    (ref: NodeRef | null) =>
+      setState((prev) => ({
+        ...prev,
+        selectedFile: ref,
+        activeDataTab: ref !== null ? 'documents' : prev.activeDataTab,
+      })),
     [setState]
   );
 
